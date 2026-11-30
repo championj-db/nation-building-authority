@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { EVIDENCE_STATUSES } from '../../../shared/contracts';
 import type { Analysis } from '../lib/analysis';
 import { postJson, sql, useBaseParams, useRows, useScope } from '../lib/data';
@@ -303,8 +303,10 @@ function NoteDialog({
     threshold_km: number | null;
   }[];
 
+  const inFlight = useRef(false);
   const save = async () => {
-    if (!row) return;
+    if (!row || inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -324,6 +326,7 @@ function NoteDialog({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The note was not saved');
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   };

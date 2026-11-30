@@ -11,7 +11,7 @@ import { ErrorNotice, ToastProvider, useToast } from './components/primitives';
 import { SavedViews } from './components/SavedViews';
 import { useAnalysis } from './lib/analysis';
 import { briefForSettings, useBriefs } from './lib/briefs';
-import { ScopeContext, useBaseParams, useRows, useScope, useSession, type Session } from './lib/data';
+import { ScopeContext, useBaseParams, useRows, useScope, useSession, useSlow, type Session } from './lib/data';
 import { dateTime } from './lib/format';
 import type { CatalogRow, RegionAccess } from './lib/model';
 import {
@@ -117,6 +117,7 @@ function Workspace() {
   const refreshed = refreshedRaw ? dateTime(refreshedRaw * 1000) : null;
   const serviceLabel =
     catalog.find((c) => c.service_type === applied.service)?.label ?? SERVICE_LABELS[applied.service];
+  const checkingSlow = useSlow(!refreshed && !metrics.error);
 
   // URL mirrors the applied view, so any view is a shareable link.
   useEffect(() => {
@@ -139,8 +140,16 @@ function Workspace() {
     return () => window.removeEventListener('keydown', onKey);
   }, [placing]);
 
+  // One busy signal drives the policy tag, the decision signals and the map overlay, so they agree.
   const busy =
-    analysis.access.loading || analysis.access.refreshing || analysis.summary.loading || analysis.summary.refreshing;
+    analysis.access.loading ||
+    analysis.access.refreshing ||
+    analysis.summary.loading ||
+    analysis.summary.refreshing ||
+    analysis.shapes.loading ||
+    analysis.shapes.refreshing ||
+    analysis.sites.loading ||
+    analysis.sites.refreshing;
   useEffect(() => {
     if (!busy && justRan) {
       const t = window.setTimeout(() => setJustRan(false), 4000);
@@ -238,21 +247,22 @@ function Workspace() {
       </div>
 
       <section className="workspace-head">
-        <div>
-          <h1>Plan equitable access to essential services.</h1>
-          <p>
-            Identify communities outside a reasonable service radius, test policy settings, and prepare evidence for a
-            decision brief.
-          </p>
-        </div>
-        <div>
-          <span className={`status${metrics.error ? ' danger' : refreshed ? '' : ' idle'}`}>
+        <h1>Plan equitable access to essential services.</h1>
+        <div className="row">
+          <span className={`status${metrics.error ? ' danger' : refreshed ? '' : ' idle'}`} aria-live="polite">
             {refreshed
               ? `Data refreshed ${refreshed}`
               : metrics.error
                 ? 'Refresh status unavailable'
-                : 'Checking data…'}
+                : checkingSlow
+                  ? 'Still checking data'
+                  : 'Checking data…'}
           </span>
+          {(metrics.error || checkingSlow) && (
+            <button type="button" className="button small" onClick={() => window.location.reload()}>
+              Retry
+            </button>
+          )}
         </div>
       </section>
 
@@ -304,6 +314,7 @@ function Workspace() {
                 catalog={catalog}
                 minCount={minCount}
                 running={busy && justRan}
+                updating={busy}
                 onChange={onDraftChange}
                 onRun={run}
                 onDiscard={() => setDraft(applied)}

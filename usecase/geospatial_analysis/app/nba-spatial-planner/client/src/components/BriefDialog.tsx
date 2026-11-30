@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Analysis } from '../lib/analysis';
 import { buildFindings, parseFindings, type BriefRow, type Findings } from '../lib/briefs';
 import { postJson, useScope } from '../lib/data';
 import { dateTime, km, officerName, people, pct } from '../lib/format';
 import { ACCESS_CLASS_LABEL, EVIDENCE_LABEL, type AccessClass, type EvidenceStatus } from '../lib/model';
-import { SCOPE_LABELS, parseStoredSettings, settingsToSearch, type AnalysisSettings } from '../lib/settings';
+import {
+  GEO_LEVEL_LABELS,
+  SCOPE_LABELS,
+  parseStoredSettings,
+  settingsToSearch,
+  type AnalysisSettings,
+} from '../lib/settings';
 import { Dialog, ErrorNotice, useToast } from './primitives';
 
 export type BriefMode = { kind: 'prepare' } | { kind: 'view'; briefId: string } | null;
@@ -35,6 +41,11 @@ export function BriefDialog({ mode, analysis, settings, serviceLabel, refreshed,
   const [audience, setAudience] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set synchronously, so a second click or Enter before the re-render cannot submit twice.
+  const inFlight = useRef(false);
+  // Figures are sticky while a new analysis loads, so they can still be for the previous settings.
+  const figuresUpdating =
+    analysis.summary.loading || analysis.summary.refreshing || analysis.access.loading || analysis.access.refreshing;
 
   useEffect(() => {
     if (mode?.kind !== 'prepare') return;
@@ -47,6 +58,8 @@ export function BriefDialog({ mode, analysis, settings, serviceLabel, refreshed,
 
   const brief = mode?.kind === 'view' ? briefs.find((b) => b.brief_id === mode.briefId) : undefined;
   const prepare = async () => {
+    if (inFlight.current || figuresUpdating) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -65,10 +78,13 @@ export function BriefDialog({ mode, analysis, settings, serviceLabel, refreshed,
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The brief was not prepared');
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
   const signOff = async (id: string) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
       await postJson(`/api/briefs/${id}/sign-off`);
@@ -77,6 +93,7 @@ export function BriefDialog({ mode, analysis, settings, serviceLabel, refreshed,
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Sign-off was not recorded', 'error');
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
@@ -100,7 +117,12 @@ export function BriefDialog({ mode, analysis, settings, serviceLabel, refreshed,
               type="button"
               className="button primary"
               disabled={
-                busy || blocked || question.trim().length < 10 || audience.trim().length < 3 || !analysis.summary.row
+                busy ||
+                blocked ||
+                figuresUpdating ||
+                question.trim().length < 10 ||
+                audience.trim().length < 3 ||
+                !analysis.summary.row
               }
               onClick={() => void prepare()}
             >
@@ -117,7 +139,27 @@ export function BriefDialog({ mode, analysis, settings, serviceLabel, refreshed,
             />
           </div>
         )}
-        <div className="field">
+        {figuresUpdating && (
+          <p className="muted" role="status" style={{ marginBottom: 16 }}>
+            <span className="spinner" aria-hidden="true" /> Figures are still updating for these settings. Recording is
+            available when the analysis finishes.
+          </p>
+        )}
+        <dl className="kv brief-snapshot" aria-label="What this brief will record">
+          <dt>Service</dt>
+          <dd>{serviceLabel}</dd>
+          <dt>Area</dt>
+          <dd>
+            {SCOPE_LABELS[settings.scope]} · {GEO_LEVEL_LABELS[settings.geoLevel]}
+          </dd>
+          <dt>Threshold</dt>
+          <dd>{settings.threshold} km straight-line</dd>
+          <dt>Small-count suppression</dt>
+          <dd>{settings.suppress ? `On · counts under ${analysis.minCount} withheld` : 'Off'}</dd>
+          <dt>Data as at</dt>
+          <dd>{refreshed ?? 'Not reported'}</dd>
+        </dl>
+        <div className="field" style={{ marginTop: 16 }}>
           <label htmlFor="brief-title">Title</label>
           <input
             id="brief-title"
@@ -360,7 +402,11 @@ function BriefBody({
             ? `${officerName(meta.signedOffBy)}, ${dateTime(meta.signedOffTs)}`
             : 'Required before external circulation'}
         </dd>
-        <dt>Data refreshed</dt>
+        <dt>Small-count suppression</dt>
+        <dd style={{ textAlign: 'left', fontFamily: 'inherit' }}>
+          {settings.suppress ? `On · counts under ${minCount} withheld` : 'Off'}
+        </dd>
+        <dt>Data as at</dt>
         <dd style={{ textAlign: 'left', fontFamily: 'inherit' }}>{findings.dataRefreshed ?? '–'}</dd>
       </dl>
       <p className="xs muted" style={{ marginTop: 16 }}>

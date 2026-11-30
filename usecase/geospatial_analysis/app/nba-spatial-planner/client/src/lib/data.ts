@@ -77,6 +77,20 @@ export function useSticky<T>(result: { data: T | null; loading: boolean; error: 
   };
 }
 
+/** True once `active` has stayed true for `ms`, so a loading state can say it is taking a while. */
+export function useSlow(active: boolean, ms = 15000) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!active) return undefined;
+    const timer = window.setTimeout(() => setSlow(true), ms);
+    return () => {
+      window.clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [active, ms]);
+  return active && slow;
+}
+
 /** Rows of an Arrow table as plain objects. */
 export function arrowRows<T>(table: { toArray(): unknown[] } | null | undefined): T[] {
   if (!table) return [];

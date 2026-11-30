@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { ChevronDown, Minus, Plus, Search } from 'lucide-react';
 import type { Analysis } from '../lib/analysis';
+import { useSlow } from '../lib/data';
 import { km, people, pct } from '../lib/format';
 import {
   AUSTRALIA_BBOX,
@@ -34,7 +35,8 @@ import {
 } from '../lib/settings';
 
 const FILL: Record<AccessClass, string> = {
-  beyond: 'var(--class-beyond)',
+  // beyond is a dot pattern on the red as well as a colour, so it never relies on red alone
+  beyond: 'url(#beyond-dots)',
   near: 'var(--class-near)',
   within: 'var(--class-within)',
   suppressed: 'url(#hatch)',
@@ -236,6 +238,7 @@ export function AccessMap(props: Props) {
   const loading = shapes.loading || access.loading || (hex.enabled && hex.loading);
   const refreshing = shapes.refreshing || access.refreshing || hex.refreshing;
   const error = shapes.error ?? access.error ?? (hex.enabled ? hex.error : null);
+  const loadingSlow = useSlow(loading);
 
   const regionCount = access.rows.length;
   const meta =
@@ -274,6 +277,16 @@ export function AccessMap(props: Props) {
           >
             <rect width="6" height="6" fill="var(--bg)" />
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--line)" strokeWidth="3" />
+          </pattern>
+          <pattern
+            id="beyond-dots"
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+            patternTransform={`scale(${unitsPerPx})`}
+          >
+            <rect width="6" height="6" fill="var(--class-beyond)" />
+            <circle cx="3" cy="3" r="1.5" fill="var(--surface)" />
           </pattern>
         </defs>
         <rect x={view.x - view.w} y={view.y - view.h} width={view.w * 3} height={view.h * 3} fill="var(--bg)" />
@@ -490,14 +503,30 @@ export function AccessMap(props: Props) {
       {(loading || refreshing || error) && (
         <div className="map-overlay">
           {error ? (
-            <div role="alert">Map data did not load. {error}</div>
+            <div role="alert" className="map-error">
+              <strong>The map did not load.</strong>
+              <details className="map-details">
+                <summary>Details</summary>
+                <code>{error}</code>
+              </details>
+              <button type="button" className="button small" onClick={() => window.location.reload()}>
+                Try again
+              </button>
+            </div>
           ) : loading ? (
-            <div>
+            <div role="status">
               <span className="spinner" aria-hidden="true" />
-              Loading boundaries and access results…
+              {loadingSlow
+                ? 'Still loading. Large areas can take a minute to load locally.'
+                : 'Loading boundaries and access results…'}
+              {loadingSlow && (
+                <button type="button" className="button small" onClick={() => window.location.reload()}>
+                  Try again
+                </button>
+              )}
             </div>
           ) : (
-            <div>
+            <div role="status">
               <span className="spinner" aria-hidden="true" />
               Updating…
             </div>
