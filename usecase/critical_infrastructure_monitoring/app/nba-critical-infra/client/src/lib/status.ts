@@ -1,14 +1,19 @@
-import { formatTime } from './format';
+import { formatStamp, toDate } from './format';
 import type { OpsStatusRow } from './rows';
 
 /** A run older than this is shown as stale rather than "current". */
 export const STALE_AFTER_MINUTES = 90;
 
-export function feedHealth(ops: OpsStatusRow | null | undefined) {
+/**
+ * Feed freshness against the page's own clock, so the status, the hero time and the handover all
+ * agree. (The warehouse's minutes_since_run is measured on a different clock and is not used.)
+ */
+export function feedHealth(ops: OpsStatusRow | null | undefined, now: Date) {
   if (!ops) return { current: false, label: 'Checking feeds', tone: 'muted' as const };
-  const minutes = Number(ops.minutes_since_run);
+  const runAt = toDate(ops.run_ts);
+  const minutes = runAt ? (now.getTime() - runAt.getTime()) / 60000 : Number.NaN;
   if (Number.isFinite(minutes) && minutes <= STALE_AFTER_MINUTES) return { current: true, label: 'All feeds current', tone: 'ok' as const };
-  return { current: false, label: `Data as of ${formatTime(ops.run_ts)}`, tone: 'warn' as const };
+  return { current: false, label: `Data as of ${formatStamp(ops.run_ts, now)}`, tone: 'warn' as const };
 }
 
 

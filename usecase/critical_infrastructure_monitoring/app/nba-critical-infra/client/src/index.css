@@ -273,6 +273,22 @@ dialog[open] { animation: dialog-in var(--ioc-motion-base) var(--ioc-ease-standa
 .dialog-body { padding: var(--ioc-space-5); }
 .dialog-actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--ioc-space-3); padding: var(--ioc-space-4) var(--ioc-space-5); border-top: 1px solid color-mix(in oklab, var(--ioc-border), transparent 0%); background: var(--ioc-bg); }
 .dialog-actions .meta { margin-right: auto; flex: 1 1 160px; min-width: 0; }
+.confirm-panel { display: flex; flex-wrap: wrap; gap: var(--ioc-space-3) var(--ioc-space-5); align-items: center; justify-content: space-between; margin: 0 var(--ioc-space-5); padding: var(--ioc-space-4); border: 1px solid color-mix(in oklab, var(--ioc-danger), transparent 50%); border-radius: var(--ioc-radius-sm); background: color-mix(in oklab, var(--ioc-danger), transparent 94%); font-size: var(--ioc-text-sm); }
+.confirm-panel > div:first-child { flex: 1 1 280px; min-width: 0; }
+.confirm-actions { display: flex; gap: var(--ioc-space-3); flex-wrap: wrap; }
+
+/* Collapsed secondary panels: a disclosure with a visible affordance, not a bare triangle */
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary:focus-visible { outline: 2px solid var(--ioc-accent); outline-offset: 4px; border-radius: var(--ioc-radius-sm); }
+.register-summary { padding: var(--ioc-space-5); min-height: 44px; align-items: center; }
+.decision-log > summary { display: flex; justify-content: space-between; align-items: center; gap: var(--ioc-space-3); min-height: 44px; font-weight: 700; color: var(--ioc-fg); border-bottom: 1px solid var(--ioc-border-soft); }
+.decision-log > summary .meta { font-weight: 400; }
+.disclose-cue-open, details[open] > summary .disclose-cue { display: none; }
+details[open] > summary .disclose-cue-open { display: inline; }
+details[open] > summary .disclose-cue-closed { display: none; }
+details[open] > summary .disclose-cue { display: none; }
+.disclose-cue-wrap { white-space: nowrap; }
 @media (min-width: 521px) { .dialog-actions { flex-wrap: nowrap; } }
 .factor { display: grid; grid-template-columns: 170px 1fr 44px; gap: var(--ioc-space-3); align-items: center; font-size: var(--ioc-text-sm); }
 .factor .weight { color: var(--ioc-muted); font-size: var(--ioc-text-xs); }
@@ -470,6 +486,8 @@ dialog[open] { animation: dialog-in var(--ioc-motion-base) var(--ioc-ease-standa
   .topnav-inner { flex-wrap: wrap; padding-block: var(--ioc-space-2); gap: var(--ioc-space-3); }
   .topnav nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
   .nav-link { padding-inline: var(--ioc-space-3); white-space: nowrap; }
+  /* more items off-screen: fade the trailing edge so the clipped item reads as scrollable */
+  .topnav nav[data-overflow='true'][data-end='false'] { padding-right: 36px; mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
   .alert-row { grid-template-columns: 72px 1fr auto; row-gap: var(--ioc-space-2); }
   .alert-row > :nth-child(3), .alert-row > :nth-child(4) { grid-column: 2 / -1; }
   .alert-row > :nth-child(5) { grid-column: 2 / -1; grid-row: 1; justify-self: end; }

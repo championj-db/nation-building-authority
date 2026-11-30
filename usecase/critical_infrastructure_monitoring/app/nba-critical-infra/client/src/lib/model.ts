@@ -15,10 +15,10 @@ export const LIKELIHOOD_WEIGHTS: Record<Factor, number> = {
 };
 
 export const FACTOR_LABELS: Record<Factor, string> = {
-  limit_exceedance: 'Limit exceedance',
-  hazard_exposure: 'Hazard exposure',
-  condition: 'Asset condition',
-  anomaly: 'Anomaly vs baseline',
+  limit_exceedance: 'Readings nearing alarm limit',
+  hazard_exposure: 'Inside a hazard warning',
+  condition: 'Poor inspection condition',
+  anomaly: 'Readings unusual for this asset',
 };
 
 export const FACTOR_HELP: Record<Factor, string> = {

@@ -1,4 +1,4 @@
-import { countPhrase, formatEyebrowNow, formatInt, formatMinutes, formatPct, formatSeconds, formatTime, formatTimeSeconds, greeting, zoneLabel } from '../lib/format';
+import { countPhrase, formatEyebrowNow, formatInt, formatMinutes, formatPct, formatSeconds, formatStamp, greeting } from '../lib/format';
 import { SECTORS, SECTOR_LABELS, type Sector } from '../lib/model';
 import type { OpsStatusRow, SectorRow } from '../lib/rows';
 import { feedHealth } from '../lib/status';
@@ -16,7 +16,7 @@ interface HeroProps {
 }
 
 export function Hero({ now, firstName, openCount, sectorsAffected, ops, opsLoading, opsError }: HeroProps) {
-  const health = feedHealth(ops);
+  const health = feedHealth(ops, now);
   const headline =
     openCount == null
       ? `${greeting(now)}, ${firstName}.`
@@ -47,10 +47,10 @@ export function Hero({ now, firstName, openCount, sectorsAffected, ops, opsLoadi
               </span>
             )}
           </div>
-          <StatusLine label="Latest reading" loading={opsLoading} value={ops ? formatTimeSeconds(ops.latest_reading_ts) : '—'} />
+          <StatusLine label="Latest reading" loading={opsLoading} value={ops ? formatStamp(ops.latest_reading_ts, now, { seconds: true }) : '—'} />
           <StatusLine label="Sensors reporting" loading={opsLoading} value={ops ? `${formatInt(ops.sensors_reporting)} of ${formatInt(ops.sensors_total)}` : '—'} />
           <StatusLine label="Processing lag" loading={opsLoading} value={ops ? formatSeconds(ops.processing_lag_seconds) : '—'} />
-          <StatusLine label="Risk engine run" loading={opsLoading} value={ops ? `${formatTime(ops.run_ts)} ${zoneLabel(now)}` : '—'} />
+          <StatusLine label="Risk engine run" loading={opsLoading} value={ops ? formatStamp(ops.run_ts, now) : '—'} />
         </div>
       </div>
     </section>

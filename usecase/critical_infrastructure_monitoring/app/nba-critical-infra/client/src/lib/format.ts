@@ -36,6 +36,8 @@ const dayFmt = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric',
   month: 'long',
 });
+const dayKeyFmt = new Intl.DateTimeFormat('en-CA', { timeZone: OPS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+const shortDayFmt = new Intl.DateTimeFormat('en-AU', { timeZone: OPS_TIMEZONE, weekday: 'short', day: 'numeric', month: 'short' });
 const zoneFmt = new Intl.DateTimeFormat('en-AU', { timeZone: OPS_TIMEZONE, timeZoneName: 'short' });
 const hourFmt = new Intl.DateTimeFormat('en-AU', { timeZone: OPS_TIMEZONE, hour: 'numeric', hour12: true });
 const shortDateTimeFmt = new Intl.DateTimeFormat('en-AU', {
@@ -50,6 +52,24 @@ const shortDateTimeFmt = new Intl.DateTimeFormat('en-AU', {
 /** "AEDT" / "AEST" for the given instant. */
 export function zoneLabel(at: Date = new Date()): string {
   return zoneFmt.formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? 'AET';
+}
+
+/** True when both instants fall on the same calendar day in the ops zone. */
+export function isSameOpsDay(a: Date, b: Date): boolean {
+  return dayKeyFmt.format(a) === dayKeyFmt.format(b);
+}
+
+/**
+ * A data timestamp, dated whenever it is not today relative to `now` (the page's clock):
+ * "14:12 AEDT" today, "Sun 29 Nov, 14:12 AEDT" otherwise. Every data time on the page goes
+ * through here so a stale feed can never read as a current time.
+ */
+export function formatStamp(value: Timestamp, now: Date, options: { seconds?: boolean } = {}): string {
+  const d = toDate(value);
+  if (!d) return '—';
+  const clock = (options.seconds ? timeSecFmt : timeFmt).format(d);
+  const zone = zoneLabel(d);
+  return isSameOpsDay(d, now) ? `${clock} ${zone}` : `${shortDayFmt.format(d)}, ${clock} ${zone}`;
 }
 
 export const formatTime = (value: Timestamp) => {
