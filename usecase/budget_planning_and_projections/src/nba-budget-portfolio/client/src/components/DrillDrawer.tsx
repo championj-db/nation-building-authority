@@ -44,10 +44,10 @@ function DrawerHead({ eyebrow, title, back }: { eyebrow: string; title: string; 
 }
 
 function ProgramDetail({ drill }: { drill: Extract<Drill, { kind: 'program' }> }) {
-  const { scenarioId, dataVersion, setDrill } = useAppState();
+  const { viewScenarioId, viewScenarioName, dataVersion, setDrill } = useAppState();
   const projects = useQuery('program_projects', {
     program_id: sql.string(drill.id),
-    scenario_id: sql.string(scenarioId),
+    scenario_id: sql.string(viewScenarioId),
     data_version: sql.string(dataVersion),
   });
   const rows = projects.data ?? [];
@@ -55,7 +55,7 @@ function ProgramDetail({ drill }: { drill: Extract<Drill, { kind: 'program' }> }
   const first = rows[0];
   return (
     <>
-      <DrawerHead eyebrow={`Program · ${scenarioId === 'BASE' ? 'Working baseline' : scenarioId}`} title={drill.name} />
+      <DrawerHead eyebrow={`Program · ${viewScenarioName}`} title={drill.name} />
       {first && <p className="drawer-sub">{first.program_executive} · {first.delivery_agency}</p>}
       {projects.error && <QueryError message={`Projects could not load: ${projects.error}`} />}
       {projects.loading && <ListSkeleton rows={6} />}
@@ -88,8 +88,8 @@ function ProgramDetail({ drill }: { drill: Extract<Drill, { kind: 'program' }> }
 }
 
 function ProjectDetail({ drill }: { drill: Extract<Drill, { kind: 'project' }> }) {
-  const { scenarioId, dataVersion } = useAppState();
-  const params = { project_id: sql.string(drill.id), scenario_id: sql.string(scenarioId), data_version: sql.string(dataVersion) };
+  const { viewScenarioId, dataVersion } = useAppState();
+  const params = { project_id: sql.string(drill.id), scenario_id: sql.string(viewScenarioId), data_version: sql.string(dataVersion) };
   const detail = useQuery('project_detail', params);
   const monthly = useQuery('project_monthly', params);
   const exposure = useQuery('project_exposure', params);
@@ -150,9 +150,9 @@ function ProjectDetail({ drill }: { drill: Extract<Drill, { kind: 'project' }> }
 }
 
 function CapacityDetail({ drill }: { drill: Extract<Drill, { kind: 'capacity' }> }) {
-  const { scenarioId, dataVersion, setDrill } = useAppState();
+  const { viewScenarioId, dataVersion, setDrill } = useAppState();
   const drivers = useQuery('capacity_drivers', {
-    scenario_id: sql.string(scenarioId),
+    scenario_id: sql.string(viewScenarioId),
     financial_year: sql.string(drill.financialYear),
     category_id: sql.string(drill.categoryId),
     data_version: sql.string(dataVersion),

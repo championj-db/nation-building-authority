@@ -8,10 +8,10 @@ import { bn, num, pct } from '../lib/format';
 import { useAppState } from '../lib/state';
 
 export function CapacityPage({ scenarioName, scenarioSelect }: { scenarioName: string; scenarioSelect: React.ReactNode }) {
-  const { scenarioId, dataVersion, drill, setDrill } = useAppState();
+  const { viewScenarioId, dataVersion, drill, setDrill } = useAppState();
   const v = sql.string(dataVersion);
-  const summary = useQuery('overview_summary', { scenario_id: sql.string(scenarioId), sector: sql.string('ALL'), data_version: v });
-  const heat = useQuery('capacity_heatmap', { scenario_id: sql.string(scenarioId), data_version: v });
+  const summary = useQuery('overview_summary', { scenario_id: sql.string(viewScenarioId), sector: sql.string('ALL'), data_version: v });
+  const heat = useQuery('capacity_heatmap', { scenario_id: sql.string(viewScenarioId), data_version: v });
   const row = summary.data?.[0];
   const cells: HeatCell[] = useMemo(
     () => (heat.data ?? []).map((c) => ({

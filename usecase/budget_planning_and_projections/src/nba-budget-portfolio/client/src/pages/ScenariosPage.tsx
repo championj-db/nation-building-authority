@@ -7,10 +7,10 @@ import { TrendChart } from '../components/charts';
 import { Empty, ListSkeleton, Modal, QueryError, StatusBadge, statusTone } from '../components/common';
 import { postJson } from '../lib/api';
 import { bn, dateTime, LEVER_LABELS, leverValue, money, months, num, pct, personName, tone, yes, cause } from '../lib/format';
-import { useAppState } from '../lib/state';
+import { useAppState, type ScenarioRow } from '../lib/state';
 import { TERMINAL } from '../lib/api';
 
-export type ScenarioRow = Record<string, unknown> & { scenario_id: string; scenario_name: string };
+export type { ScenarioRow };
 
 const COLORS = ['s1', 's2', 's3'];
 
@@ -113,8 +113,8 @@ export function ScenariosPage({ scenarios, loading, error }: { scenarios: Scenar
 
 const COMPARE_ROWS: Array<{ label: string; hint: string; render: (s: ScenarioRow) => React.ReactNode }> = [
   { label: 'Horizon forecast', hint: 'FY27–31 total', render: (s) => bn(s.total_forecast_aud_m) },
-  { label: 'vs Working baseline', hint: '', render: (s) => <span className={`delta ${tone(s.vs_baseline_aud_m)}`}>{bn(s.vs_baseline_aud_m, true)}</span> },
-  { label: 'Affordability', hint: 'headroom to funding envelope', render: (s) => <span className={`delta ${tone(s.headroom_aud_m, true)}`}>{bn(s.headroom_aud_m, true)}</span> },
+  { label: 'vs Working baseline', hint: '', render: (s) => <span className={`delta ${tone(s.vs_baseline_aud_m, false, 'bn')}`}>{bn(s.vs_baseline_aud_m, true)}</span> },
+  { label: 'Affordability', hint: 'headroom to funding envelope', render: (s) => <span className={`delta ${tone(s.headroom_aud_m, true, 'bn')}`}>{bn(s.headroom_aud_m, true)}</span> },
   { label: 'P10–P90 range', hint: 'simulated, unspent work', render: (s) => `${bn(s.forecast_p10_aud_m)}–${bn(s.forecast_p90_aud_m)}` },
   { label: 'Capacity breaches', hint: 'input-years above 100%', render: (s) => <span className={num(s.capacity_breaches) > 0 ? 'delta bad' : 'delta good'}>{num(s.capacity_breaches)}</span> },
   { label: 'Peak utilisation', hint: '', render: (s) => `${pct(s.peak_utilisation_pct)} · ${s.peak_category} ${s.peak_financial_year}` },
