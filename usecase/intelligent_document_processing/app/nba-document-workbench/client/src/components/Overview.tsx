@@ -82,7 +82,7 @@ export function Overview({
       title: 'Parse',
       done: Boolean(s && s.documents_parsed >= s.documents_landed),
       text: s
-        ? `${s.documents_parsed.toLocaleString('en-AU')} parsed with ai_parse_document · ${plural(s.parse_errors, 'error')}`
+        ? `${s.documents_parsed.toLocaleString('en-AU')} read from the page · ${plural(s.parse_errors, 'error')}`
         : 'Text, tables, layout and page images',
     },
     {

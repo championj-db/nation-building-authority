@@ -186,7 +186,10 @@ function Screens({ dark, onTheme }: { dark: boolean; onTheme: () => void }) {
           if (body.result === 'SUCCESS') {
             setToast('New documents parsed, classified, extracted and checked. The queue is up to date.');
             dataVersion.bump();
-          } else setToast('Ingestion did not complete. Check the arrivals job run in the workspace.');
+          } else
+            setToast(
+              'Ingestion did not finish, so new documents may not be in the queue yet. Run Ingest documents again. If it fails again, ask the workbench administrator to check the arrivals run.'
+            );
           return;
         }
         const active = body.tasks.find((t) => t.state === 'RUNNING' || t.state === 'PENDING');
@@ -307,17 +310,16 @@ function Screens({ dark, onTheme }: { dark: boolean; onTheme: () => void }) {
           arrivals:
         </p>
         <ol>
-          <li>Auto Loader detects the new files in the Unity Catalog volume.</li>
+          <li>New files in the inbox are picked up automatically.</li>
+          <li>Each page is read, and each document is sorted into an invoice, a statement, a letter or a quote.</li>
           <li>
-            ai_parse_document renders and parses each page; ai_classify sorts invoices from statements, letters and
-            quotes.
-          </li>
-          <li>
-            ai_extract reads typed fields with citations; the correctly rendered checks and the payment clock run.
+            Invoice fields are read with the part of the page they came from; the correctly rendered checks and the
+            payment clock then run.
           </li>
         </ol>
-        <p style={{ marginTop: 0, marginBottom: 'var(--space-6)' }}>
-          No real documents are accepted. Nothing is written to a finance system.
+        <p style={{ marginTop: 0 }}>No real documents are accepted. Nothing is written to a finance system.</p>
+        <p className="hint" style={{ marginTop: 0, marginBottom: 'var(--space-6)' }}>
+          Technical: Auto Loader, ai_parse_document, ai_classify and ai_extract run in the workspace.
         </p>
         <div className="dialog-actions">
           <button className="button" onClick={() => dialog.current?.close()}>

@@ -86,9 +86,10 @@ export function DocumentViewer({
     const y0 = Math.max(0, lensRegion.y0 - padY);
     const x1 = Math.min(size.w, lensRegion.x1 + padX);
     const y1 = Math.min(size.h, lensRegion.y1 + padY);
-    // At least ~print size (the page image is rendered at about 200 dpi); a wide region scrolls
-    // sideways inside the lens rather than shrinking below legibility.
-    const scale = Math.max(0.9, Math.min(lensWidth / (x1 - x0), 200 / (y1 - y0), 2.4));
+    // Fit the whole cited line to the viewer's width, so nothing is clipped at the edge. Height is
+    // capped at about print size (the page image is rendered at about 200 dpi); a wider line only
+    // shrinks, it never pushes past the lens.
+    const scale = Math.min(lensWidth / (x1 - x0), 200 / (y1 - y0), 2.4);
     return {
       width: Math.round((x1 - x0) * scale),
       height: Math.round((y1 - y0) * scale),
