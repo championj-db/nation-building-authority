@@ -310,6 +310,18 @@ def update_checklist(application_id: str, body: ChecklistUpdate, user: UserConte
 class DecisionIn(BaseModel):
     outcome: str
     rationale: str = Field(min_length=20, max_length=5000)
+    # Required only when the "Before deciding" checklist is incomplete (see record_decision).
+    checklist_override_reason: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("checklist_override_reason")
+    @classmethod
+    def _override_reason(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        if not v:
+            return None
+        if len(v) < 20:
+            raise ValueError("The checklist override reason must explain why the checklist does not apply (at least 20 characters).")
+        return v
 
     @field_validator("outcome")
     @classmethod
@@ -353,6 +365,13 @@ def record_decision(application_id: str, body: DecisionIn, user: UserContext = D
     q = snap["queue"][0]
     r = snap["rules"][0] if snap["rules"] else {}
     checklist, _ = _lakebase_safe(lambda: lakebase.get_checklist(application_id, user.email), {})
+    # Gate: an incomplete "Before deciding" checklist needs an explicit override with a written reason.
+    incomplete = [k for k in lakebase.CHECKLIST_FIELDS if not checklist.get(k)]
+    if incomplete and not body.checklist_override_reason:
+        raise HTTPException(
+            status_code=422,
+            detail="Complete the 'Before deciding' checklist, or record an override with a reason.",
+        )
     try:
         row = lakebase.record_decision(
             application_id=application_id,
@@ -367,6 +386,7 @@ def record_decision(application_id: str, body: DecisionIn, user: UserContext = D
             ruleset_version=f"{r.get('program_id')}-{r.get('ruleset_version')}" if r.get("ruleset_version") else None,
             agent_model_endpoint=snap["agent"][0]["model_endpoint"] if snap["agent"] else None,
             checklist=checklist,
+            checklist_override_reason=body.checklist_override_reason if incomplete else None,
         )
     except Exception as exc:  # noqa: BLE001
         log.exception("Decision write failed")

@@ -51,6 +51,55 @@
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false });
   };
 
+  // Errors reach the user as plain copy; the raw message stays in the console for support.
+  function plainError(err, scope = 'record') {
+    if (err && err.code === 'DATA_NOT_READY') return 'The eligibility data has not been produced yet. Ask the team that runs the determination job, then try again.';
+    if (err && (err.status === 401 || err.status === 403)) return "You don't have access to this information. Ask your workbench administrator if you need it.";
+    if (err && err.status === 404 && scope === 'queue') return 'The application queue could not be found. Try again, and tell the workbench team if this keeps happening.';
+    if (err && err.status === 404) return 'This record could not be found, or you do not have access to it.';
+    if (err && err.status) return 'The workbench could not get this from its data services. Try again in a moment.';
+    return 'Check your connection, then try again.';
+  }
+
+  // One sentence that says what is wrong, built from the criteria data (not from model prose).
+  function leadSentence(criteria) {
+    const names = (rows) => rows.map((r) => r.criterion_name).join(', ');
+    const failed = criteria.filter((r) => r.result === 'fail');
+    const review = criteria.filter((r) => r.result !== 'pass' && r.result !== 'fail');
+    const parts = [];
+    if (failed.length) parts.push(`Not met: ${names(failed)}`);
+    if (review.length) parts.push(`${failed.length ? 'needs judgement' : 'Needs judgement'}: ${names(review)}`);
+    if (!parts.length) return 'Every evaluated criterion passed. The reasoning below explains the recommendation.';
+    return `${parts.join('; ')}.`;
+  }
+
+  // Split model prose into list items, dropping markdown markers the UI does not render.
+  // A list marker or a blank line starts a new item; other lines continue the current one.
+  function reasoningItems(text) {
+    const items = [];
+    let continuing = false;
+    String(text || '').replace(/\r/g, '').replace(/\*\*/g, '').split('\n').forEach((raw) => {
+      const line = raw.trim();
+      if (!line) { continuing = false; return; }
+      const marker = /^(?:\d+[.)]|[-*•])\s+/.test(line) || /^#+\s/.test(line);
+      const body = line.replace(/^#+\s*/, '').replace(/^(?:\d+[.)]|[-*•])\s+/, '');
+      if (marker || !continuing || !items.length) {
+        items.push(body);
+      } else {
+        items[items.length - 1] = `${items[items.length - 1]} ${body}`;
+      }
+      continuing = true;
+    });
+    return items;
+  }
+  const REASON_PREVIEW = 3;
+
+  function setCount(text) {
+    const el = $('#case-count');
+    el.hidden = !text;
+    el.textContent = text || '';
+  }
+
   function pillFor(tokens, decision) {
     if (decision) return { cls: 'decided', text: 'Decided' };
     if (tokens.includes('urgent')) return { cls: 'urgent', text: 'Urgent' };
@@ -113,28 +162,43 @@
         $('#environment').textContent = `Protected · Casework · ${me.environment}`;
       }
     } catch (err) {
-      $('#user-badge').title = err.message;
+      console.error('Identity load failed', err);
+      $('#user-badge').title = 'Signed-in user could not be loaded';
     }
   }
 
   // ------------------------------------------------------------------ Queue
+  // One error state for the queue: the same title and copy in the list and the detail pane.
+  function showQueueError(err) {
+    const title = err.code === 'DATA_NOT_READY' ? 'Queue not available yet' : 'Applications could not be loaded';
+    const body = plainError(err, 'queue');
+    console.error('Queue load failed', err);
+    state.queue = [];
+    setCount(null);
+    $('#case-list').innerHTML = `<div class="state-block"><h3>${esc(title)}</h3><p>${esc(body)}</p><button class="btn" type="button" id="retry-queue">Retry</button></div>`;
+    $('#retry-queue').addEventListener('click', loadQueue);
+    $('#detail-body').hidden = true;
+    const empty = $('#detail-empty');
+    empty.hidden = false;
+    empty.innerHTML = `<h3>${esc(title)}</h3><p>${esc(body)}</p>`;
+  }
+
+  const DETAIL_EMPTY_HTML = $('#detail-empty').innerHTML;
+
   async function loadQueue() {
     const list = $('#case-list');
     list.setAttribute('aria-busy', 'true');
     try {
       const data = await api('/api/queue');
       state.queue = data.items;
+      if (!state.selectedId) $('#detail-empty').innerHTML = DETAIL_EMPTY_HTML; // clear a previous error state
       banner($('#queue-banner'), data.lakebase_error ? `Decision status is temporarily unavailable (${data.lakebase_error}). Case data is still shown.` : '');
       renderQueue();
       if (!state.selectedId && state.queue.length && !location.hash.split('/')[2]) {
         selectCase(state.queue[0].application_id);
       }
     } catch (err) {
-      state.queue = [];
-      const notReady = err.code === 'DATA_NOT_READY';
-      list.innerHTML = `<div class="state-block"><h3>${notReady ? 'Queue not available yet' : 'Could not load the queue'}</h3><p>${esc(err.message)}</p><button class="btn" type="button" id="retry-queue">Retry</button></div>`;
-      $('#retry-queue').addEventListener('click', loadQueue);
-      $('#case-count').textContent = '0 cases';
+      showQueueError(err);
     } finally {
       list.setAttribute('aria-busy', 'false');
     }
@@ -148,7 +212,7 @@
       const matchesSearch = !q || `${c.full_name} ${c.application_id}`.toLowerCase().includes(q);
       return matchesFilter && matchesSearch;
     });
-    $('#case-count').textContent = `${visible.length} ${visible.length === 1 ? 'case' : 'cases'}`;
+    setCount(`${visible.length} ${visible.length === 1 ? 'case' : 'cases'}`);
     if (!visible.length) {
       list.innerHTML = `<div class="state-block"><h3>No matching cases</h3><p>${state.queue.length ? 'Try a different search or filter.' : 'The queue is empty.'}</p></div>`;
       return;
@@ -169,7 +233,11 @@
   $('#case-search').addEventListener('input', (e) => { state.search = e.target.value; renderQueue(); });
   $$('.filter').forEach((f) => f.addEventListener('click', () => {
     state.filter = f.dataset.filter;
-    $$('.filter').forEach((x) => x.classList.toggle('active', x === f));
+    $$('.filter').forEach((x) => {
+      const on = x === f;
+      x.classList.toggle('active', on);
+      x.setAttribute('aria-pressed', String(on));
+    });
     renderQueue();
   }));
   $('#export-queue').addEventListener('click', () => { window.location.href = '/api/queue/export'; });
@@ -195,7 +263,9 @@
     ['#d-household', '#d-income', '#d-residence'].forEach((s) => { $(s).innerHTML = '<span class="skeleton w-60"></span>'; });
     $('#d-criteria').innerHTML = '<span class="skeleton w-80"></span><span class="skeleton w-60"></span><span class="skeleton w-80"></span>';
     $('#d-verdict').innerHTML = '<span class="skeleton w-60" style="height:24px"></span>';
-    $('#d-reco').textContent = '';
+    $('#d-reco-lead').textContent = '';
+    $('#d-reco-points').innerHTML = '';
+    $('#d-reco-toggle').hidden = true;
     $('#open-decision').disabled = true;
   }
 
@@ -215,7 +285,8 @@
       $('#detail-body').hidden = true;
       const empty = $('#detail-empty');
       empty.hidden = false;
-      empty.innerHTML = `<h3>Could not load ${esc(id)}</h3><p>${esc(err.message)}</p><button class="btn" type="button" id="retry-case">Retry</button>`;
+      console.error('Case load failed', err);
+      empty.innerHTML = `<h3>This application could not be opened</h3><p>${esc(plainError(err))}</p><button class="btn" type="button" id="retry-case">Retry</button>`;
       $('#retry-case').addEventListener('click', () => selectCase(id));
     }
   }
@@ -254,25 +325,31 @@
     }).join('') : '<div class="state-block"><p>No rules evaluated for this application.</p></div>';
 
     // Review · recommendation
+    // The lead sentence comes from the criteria; the model's reasoning is a list beneath it.
+    // The model ID is recorded in the audit trail rather than shown on the card.
     const reco = c.recommendation;
-    const recoEl = $('#d-reco');
+    const items = reco ? reasoningItems(reco.text) : [];
     if (reco) {
-      $('#d-verdict').textContent = reco.verdict;
-      recoEl.textContent = (reco.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
-      $('#d-reco-meta').textContent = `Generated ${fmtDateTime(reco.generated_at)} · ${reco.model_endpoint || ''}`;
+      $('#d-verdict').textContent = reco.verdict || 'Recommendation';
+      $('#d-reco-lead').textContent = leadSentence(c.criteria);
+      $('#d-reco-meta').textContent = `Generated ${fmtDateTime(reco.generated_at)}`;
+      $('#d-reco-provenance').textContent = `Recommendation generated ${fmtDateTime(reco.generated_at)} by ${reco.model_endpoint || 'a model with no recorded endpoint'}.`;
     } else {
       const passed = c.rules_outcome === 'eligible';
       $('#d-verdict').textContent = passed ? 'Rules passed' : c.rules_outcome === 'ineligible' ? 'Rules not met' : 'No recommendation';
-      recoEl.textContent = passed
+      $('#d-reco-lead').textContent = passed
         ? 'All criteria passed deterministically. No agent triage was required.'
         : c.rules_outcome === 'ineligible'
           ? `${c.counts.failed} hard criteria were not met under the current ruleset. Confirm the evidence before recording a decision.`
           : 'No system recommendation is available for this application.';
       $('#d-reco-meta').textContent = c.ruleset ? `Deterministic rules · ${c.ruleset}` : '';
+      $('#d-reco-provenance').textContent = 'No agent recommendation was generated for this application.';
     }
-    recoEl.classList.add('clamped');
+    $('#d-reco-points').innerHTML = items.map((t, i) => `<li${i >= REASON_PREVIEW ? ' hidden' : ''}>${esc(t)}</li>`).join('');
     const toggle = $('#d-reco-toggle');
-    requestAnimationFrame(() => { toggle.hidden = recoEl.scrollHeight <= recoEl.clientHeight + 2; toggle.textContent = 'Show full reasoning'; });
+    toggle.hidden = items.length <= REASON_PREVIEW;
+    toggle.textContent = 'Show full reasoning';
+    toggle.setAttribute('aria-expanded', 'false');
     $('#open-decision').disabled = false;
 
     // Latest human decision
@@ -282,6 +359,9 @@
       $('#d-decision-outcome').textContent = latest.outcome;
       $('#d-decision-rationale').textContent = latest.rationale;
       $('#d-decision-meta').textContent = `${latest.caseworker_name || latest.caseworker_email} · ${fmtDateTime(latest.decided_at)} · ${latest.decision_id}`;
+      const override = $('#d-decision-override');
+      override.hidden = !latest.checklist_override_reason;
+      override.textContent = latest.checklist_override_reason ? `Recorded without completing the checklist. Reason: ${latest.checklist_override_reason}` : '';
       $('#open-decision').textContent = 'Record new decision';
     } else {
       $('#open-decision').textContent = 'Record decision';
@@ -316,9 +396,11 @@
   }
 
   $('#d-reco-toggle').addEventListener('click', (e) => {
-    const el = $('#d-reco');
-    const clamped = el.classList.toggle('clamped');
-    e.target.textContent = clamped ? 'Show full reasoning' : 'Show less';
+    const btn = e.currentTarget;
+    const expanded = btn.getAttribute('aria-expanded') === 'true';
+    $$('#d-reco-points li').forEach((li, i) => { if (i >= REASON_PREVIEW) li.hidden = expanded; });
+    btn.setAttribute('aria-expanded', String(!expanded));
+    btn.textContent = expanded ? 'Show full reasoning' : 'Show less';
   });
 
   async function saveChecklist(updates) {
@@ -327,7 +409,8 @@
       const result = await api(`/api/cases/${encodeURIComponent(state.selectedId)}/checklist`, { method: 'PUT', body: JSON.stringify(updates) });
       if (state.caseData) state.caseData.checklist = result;
     } catch (err) {
-      toast(`Checklist not saved: ${err.message}`, true);
+      console.error('Checklist save failed', err);
+      toast(`Checklist not saved. ${plainError(err)}`, true);
       $$('[data-check]').forEach((box) => { box.checked = !!(state.caseData && state.caseData.checklist[box.dataset.check]); });
     }
   }
@@ -345,41 +428,103 @@
   // ------------------------------------------------------------------ Decision dialog
   const dialog = $('#decision-dialog');
   const labels = { rules_reviewed: 'Rules result reviewed', citations_opened: 'Policy citations opened', conflicts_resolved: 'Conflicting evidence resolved' };
+  // Each field owns one error slot; the form-level slot is for save failures only.
+  const fieldErrors = {
+    outcome: ['#outcome', '#outcome-error'],
+    reason: ['#reason', '#reason-error'],
+    override: ['#override-check', '#override-error'],
+    overrideReason: ['#override-reason', '#override-reason-error'],
+  };
+  const pendingChecklist = () => {
+    const c = state.caseData;
+    return Object.keys(labels).filter((k) => !(c && c.checklist && c.checklist[k]));
+  };
+
+  function syncOverride() {
+    const pending = pendingChecklist();
+    const show = pending.length > 0;
+    $('#override-field').hidden = !show;
+    const ticked = $('#override-check').checked;
+    $('#override-reason-group').hidden = !(show && ticked);
+    if (!show || !ticked) {
+      $('#override-check').checked = false;
+      $('#override-reason').value = '';
+    }
+    $('#checklist-warning').hidden = !show;
+    $('#checklist-warning').innerHTML = show
+      ? `<strong>Checklist incomplete.</strong> Not yet confirmed: ${esc(pending.map((k) => labels[k]).join(', '))}. Save is blocked until the checklist is complete, or until you record an override with a reason.`
+      : '';
+  }
+
+  function showFieldErrors(errors) {
+    Object.entries(fieldErrors).forEach(([key, [input, slot]]) => {
+      const msg = errors[key] || '';
+      $(slot).textContent = msg;
+      $(input).setAttribute('aria-invalid', String(!!msg));
+    });
+  }
+
+  function validateDecision() {
+    const errors = {};
+    if (!$('#outcome').value) errors.outcome = 'Select an outcome.';
+    if ($('#reason').value.trim().length < 20) errors.reason = 'Explain how the evidence and policy support your decision (at least 20 characters).';
+    if (pendingChecklist().length) {
+      if (!$('#override-check').checked) {
+        errors.override = 'Complete the checklist first, or tick this box and give a reason.';
+      } else if ($('#override-reason').value.trim().length < 20) {
+        errors.overrideReason = 'Give a reason for recording without the checklist (at least 20 characters).';
+      }
+    }
+    return errors;
+  }
 
   $('#open-decision').addEventListener('click', () => {
     const c = state.caseData;
     if (!c) return;
-    const pending = Object.keys(labels).filter((k) => !(c.checklist && c.checklist[k]));
-    const warn = $('#checklist-warning');
-    warn.hidden = !pending.length;
-    warn.innerHTML = pending.length ? `<strong>Checklist incomplete.</strong> Not yet confirmed: ${esc(pending.map((k) => labels[k]).join(', '))}.` : '';
     $('#decision-title').textContent = `Record eligibility decision · ${c.application_id}`;
     $('#form-error').textContent = '';
+    showFieldErrors({});
+    syncOverride();
     dialog.showModal();
     $('#outcome').focus();
   });
   $('#cancel-decision').addEventListener('click', () => dialog.close());
 
+  // Clear a field's error as soon as the person changes that field.
+  Object.values(fieldErrors).forEach(([input, slot]) => {
+    $(input).addEventListener('input', () => { $(slot).textContent = ''; $(input).setAttribute('aria-invalid', 'false'); });
+    $(input).addEventListener('change', () => { $(slot).textContent = ''; $(input).setAttribute('aria-invalid', 'false'); });
+  });
+  $('#override-check').addEventListener('change', () => {
+    $('#override-reason-group').hidden = !$('#override-check').checked;
+  });
+
   $('#decision-form').addEventListener('submit', async (event) => {
     event.preventDefault();
+    const errors = validateDecision();
+    showFieldErrors(errors);
+    $('#form-error').textContent = '';
+    const firstInvalid = Object.keys(fieldErrors).find((k) => errors[k]);
+    if (firstInvalid) { $(fieldErrors[firstInvalid][0]).focus(); return; }
+
     const outcome = $('#outcome').value;
     const rationale = $('#reason').value.trim();
+    const body = { outcome, rationale };
+    if (pendingChecklist().length) body.checklist_override_reason = $('#override-reason').value.trim();
     const errorEl = $('#form-error');
-    if (!outcome) { errorEl.textContent = 'Select an outcome.'; $('#outcome').focus(); return; }
-    if (rationale.length < 20) { errorEl.textContent = 'Explain how the evidence and policy support your decision (at least 20 characters).'; $('#reason').focus(); return; }
-    errorEl.textContent = '';
     const btn = $('#save-decision');
     btn.disabled = true;
     btn.setAttribute('aria-busy', 'true');
     btn.textContent = 'Saving…';
     try {
-      await api(`/api/cases/${encodeURIComponent(state.selectedId)}/decision`, { method: 'POST', body: JSON.stringify({ outcome, rationale }) });
+      await api(`/api/cases/${encodeURIComponent(state.selectedId)}/decision`, { method: 'POST', body: JSON.stringify(body) });
       dialog.close();
       $('#decision-form').reset();
       toast('Decision saved to the audit trail.');
       await Promise.all([selectCase(state.selectedId), loadQueue()]);
     } catch (err) {
-      errorEl.textContent = err.message;
+      console.error('Decision save failed', err);
+      errorEl.textContent = err.status === 422 ? err.message : 'Decision was not saved. Your entries are still here, so you can try again.';
     } finally {
       btn.disabled = false;
       btn.removeAttribute('aria-busy');
@@ -395,7 +540,8 @@
       try {
         state.policies = await api('/api/policies');
       } catch (err) {
-        list.innerHTML = `<div class="state-block"><h3>Could not load policies</h3><p>${esc(err.message)}</p></div>`;
+        console.error('Policies load failed', err);
+        list.innerHTML = `<div class="state-block"><h3>Policies could not be loaded</h3><p>${esc(plainError(err))}</p></div>`;
         return;
       }
     }
@@ -427,7 +573,8 @@
         <td>${esc(d.caseworker_name || d.caseworker_email)}</td>
       </tr>`).join('') : '<tr><td colspan="7" class="muted">No human decisions recorded yet.</td></tr>';
     } catch (err) {
-      rows.innerHTML = `<tr><td colspan="7"><div class="state-block"><h3>Could not load decisions</h3><p>${esc(err.message)}</p></div></td></tr>`;
+      console.error('Decisions load failed', err);
+      rows.innerHTML = `<tr><td colspan="7"><div class="state-block"><h3>Decisions could not be loaded</h3><p>${esc(plainError(err))}</p></div></td></tr>`;
     }
   }
 
