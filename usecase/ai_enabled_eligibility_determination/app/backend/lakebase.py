@@ -130,6 +130,7 @@ def ensure_schema() -> None:
         checklist            JSONB,
         decided_at           TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    ALTER TABLE {s}.decisions ADD COLUMN IF NOT EXISTS checklist_override_reason TEXT;
     CREATE INDEX IF NOT EXISTS decisions_application_idx ON {s}.decisions (application_id, decided_at DESC);
 
     CREATE TABLE IF NOT EXISTS {s}.review_checklist (
@@ -184,6 +185,7 @@ def record_decision(
     ruleset_version: str | None,
     agent_model_endpoint: str | None,
     checklist: dict[str, bool],
+    checklist_override_reason: str | None = None,
 ) -> dict[str, Any]:
     decision_id = f"DEC-{uuid.uuid4().hex[:10].upper()}"
     s = settings.lakebase_schema
@@ -192,22 +194,23 @@ def record_decision(
             f"""INSERT INTO {s}.decisions
                 (decision_id, application_id, applicant_name, program_name, outcome, rationale,
                  caseworker_email, caseworker_name, agent_verdict, rules_outcome, ruleset_version,
-                 agent_model_endpoint, checklist)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 agent_model_endpoint, checklist, checklist_override_reason)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING *""",
             (
                 decision_id, application_id, applicant_name, program_name, outcome, rationale,
                 caseworker_email, caseworker_name, agent_verdict, rules_outcome, ruleset_version,
-                agent_model_endpoint, json.dumps(checklist),
+                agent_model_endpoint, json.dumps(checklist), checklist_override_reason,
             ),
         )
         row = cur.fetchone()
+        override = " · checklist override recorded" if checklist_override_reason else ""
         _audit(
             cur,
             application_id,
             "human_decision",
             f"Human decision recorded: {outcome}",
-            f"System recommended {agent_verdict or 'no recommendation'} · rules {rules_outcome or 'n/a'} · {decision_id}",
+            f"System recommended {agent_verdict or 'no recommendation'} · rules {rules_outcome or 'n/a'} · {decision_id}{override}",
             caseworker_name or caseworker_email,
         )
     return row

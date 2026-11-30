@@ -53,9 +53,9 @@
           </div>
           <input class="search" id="case-search" type="search" placeholder="Search name or application ID" aria-label="Search applications" />
           <div class="filters" aria-label="Queue filters">
-            <button class="filter active" type="button" data-filter="all">All</button>
-            <button class="filter" type="button" data-filter="urgent">Urgent</button>
-            <button class="filter" type="button" data-filter="borderline">Borderline</button>
+            <button class="filter active" type="button" data-filter="all" aria-pressed="true">All</button>
+            <button class="filter" type="button" data-filter="urgent" aria-pressed="false">Urgent</button>
+            <button class="filter" type="button" data-filter="borderline" aria-pressed="false">Borderline</button>
           </div>
         </div>
         <div class="case-list" id="case-list" aria-busy="true">
@@ -111,8 +111,9 @@
                 <article class="card recommendation">
                   <p class="eyebrow">System recommendation</p>
                   <div class="verdict" id="d-verdict"></div>
-                  <p class="reco-text clamped" id="d-reco"></p>
-                  <button class="link-btn" type="button" id="d-reco-toggle" hidden>Show full reasoning</button>
+                  <p class="reco-lead" id="d-reco-lead"></p>
+                  <ul class="reco-points" id="d-reco-points"></ul>
+                  <button class="link-btn" type="button" id="d-reco-toggle" aria-expanded="false" aria-controls="d-reco-points" hidden>Show full reasoning</button>
                   <span class="citation" id="d-reco-meta"></span>
                   <div class="notice" style="margin-top: var(--space-4);"><strong>Recommendation only.</strong> Review the cited evidence and record your own decision.</div>
                   <div class="action-row">
@@ -125,6 +126,7 @@
                   <h3 id="d-decision-outcome"></h3>
                   <p class="muted" style="margin-top: var(--space-2);" id="d-decision-rationale"></p>
                   <span class="citation" id="d-decision-meta"></span>
+                  <p class="notice" id="d-decision-override" style="margin-top: var(--space-4);" hidden></p>
                 </article>
                 <article class="card checklist">
                   <h3>Before deciding</h3>
@@ -147,12 +149,14 @@
           </section>
 
           <section class="panel" id="panel-evidence" role="tabpanel">
-            <div class="section-head"><div><h2>Evidence and citations</h2><p class="muted" style="margin-top:var(--space-2);">Every recommendation links back to source evidence and policy.</p></div><button class="btn" type="button" disabled title="Evidence is ingested through the governed document intake pipeline">Add evidence</button></div>
+            <div class="section-head"><div><h2>Evidence and citations</h2><p class="muted" style="margin-top:var(--space-2);">Every recommendation links back to source evidence and policy.</p></div><button class="btn" type="button" disabled aria-describedby="add-evidence-note">Add evidence</button></div>
+            <p class="meta" id="add-evidence-note" style="margin-top: var(--space-3);">Evidence is added through the governed document intake pipeline, not from this screen.</p>
             <div class="stack" style="margin-top:var(--space-6);" id="d-evidence"></div>
           </section>
 
           <section class="panel" id="panel-audit" role="tabpanel">
             <div class="section-head"><div><h2>Decision audit trail</h2><p class="muted" style="margin-top:var(--space-2);">Inputs, rule versions, recommendations and human actions remain distinct.</p></div><button class="btn" type="button" id="download-record">Download record</button></div>
+            <p class="meta" style="margin-top: var(--space-6);" id="d-reco-provenance"></p>
             <div class="timeline" style="margin-top:var(--space-8);" id="d-timeline"></div>
           </section>
         </div>
@@ -202,8 +206,28 @@
       <h2 id="decision-title">Record eligibility decision</h2>
       <p class="muted" style="margin-top:var(--space-2);">Your decision is recorded separately from the system recommendation.</p>
       <div class="notice dialog-warning" id="checklist-warning" hidden></div>
-      <div class="field"><label for="outcome">Outcome</label><select class="input" id="outcome" required><option value="">Select an outcome</option><option>Eligible</option><option>Not eligible</option><option>Request more information</option></select></div>
-      <div class="field"><label for="reason">Decision rationale</label><textarea class="input" id="reason" required minlength="20" maxlength="5000" placeholder="Explain how the evidence and policy support your decision"></textarea><span class="field-error" id="form-error" role="alert"></span></div>
+      <div class="field">
+        <label for="outcome">Outcome</label>
+        <select class="input" id="outcome" aria-describedby="outcome-error"><option value="">Select an outcome</option><option>Eligible</option><option>Not eligible</option><option>Request more information</option></select>
+        <span class="field-error" id="outcome-error"></span>
+      </div>
+      <div class="field">
+        <label for="reason">Decision rationale</label>
+        <textarea class="input" id="reason" maxlength="5000" placeholder="Explain how the evidence and policy support your decision" aria-describedby="reason-hint reason-error"></textarea>
+        <span class="field-hint" id="reason-hint">At least 20 characters.</span>
+        <span class="field-error" id="reason-error"></span>
+      </div>
+      <div class="field override-field" id="override-field" hidden>
+        <label class="check-row"><input type="checkbox" id="override-check" aria-describedby="override-error" /> Record without completing the checklist</label>
+        <span class="field-error" id="override-error"></span>
+        <div class="override-reason" id="override-reason-group" hidden>
+          <label for="override-reason">Reason for overriding the checklist</label>
+          <textarea class="input" id="override-reason" maxlength="1000" aria-describedby="override-reason-hint override-reason-error"></textarea>
+          <span class="field-hint" id="override-reason-hint">Say what you checked instead, and why the open items do not change this decision.</span>
+          <span class="field-error" id="override-reason-error"></span>
+        </div>
+      </div>
+      <p class="field-error" id="form-error" role="alert"></p>
       <div class="action-row"><button class="btn" type="button" id="cancel-decision">Cancel</button><button class="btn btn-primary" type="submit" id="save-decision">Save decision</button></div>
     </form>
   </dialog>
