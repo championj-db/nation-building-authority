@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   Alert,
@@ -19,7 +19,6 @@ import {
   formatDate,
   formatDateTime,
   formatNumber,
-  formatPercent,
   formatShortDateTime,
   list,
   num,
@@ -58,10 +57,18 @@ interface Decision {
 
 const TABS = ['Needs review', 'Unmapped', 'Mapped', 'Rejected', 'all'] as const;
 
+/** Plain confidence band for a model score (0-1). Bands are a presentation choice, not a model output. */
+function confidenceBand(score: number) {
+  if (score >= 0.9) return 'High';
+  if (score >= 0.7) return 'Medium';
+  return 'Low';
+}
+
 export function EvidencePage() {
   useDocumentTitle('Evidence mapping');
   const { parameters, ready } = useConfig();
   const evidence = useAnalyticsQuery('evidence', parameters, { autoStart: ready });
+  const overview = useAnalyticsQuery('overview', parameters, { autoStart: ready });
   const sources = useAnalyticsQuery('sources', parameters, { autoStart: ready });
   const decisions = useApi<{ decisions: Decision[] }>(ready ? '/api/evidence/decisions' : null);
   const [filters, setFilters] = useUrlState({ q: '', tab: '', source: '', freshness: '', id: '' });
@@ -287,6 +294,7 @@ export function EvidencePage() {
               key={selected.evidence_id}
               item={selected}
               decision={latestDecision.get(selected.evidence_id) ?? null}
+              lastRefreshedAt={overview.data?.[0]?.refreshed_at ?? null}
               onDecided={decisions.reload}
             />
           )}
@@ -299,16 +307,20 @@ export function EvidencePage() {
 function EvidenceDetail({
   item,
   decision,
+  lastRefreshedAt,
   onDecided,
 }: {
   item: Evidence;
   decision: Decision | null;
+  lastRefreshedAt: string | null;
   onDecided: () => void;
 }) {
   const [mode, setMode] = useState<'idle' | 'reject'>('idle');
   const [comment, setComment] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Guards against a second submit before React re-renders with saving=true.
+  const inFlight = useRef(false);
   useEffect(() => setError(null), [mode]);
 
   const suggested = list(item.suggested_obligations);
@@ -319,6 +331,8 @@ function EvidenceDetail({
   const canReject = (item.mapping_state === 'Needs review' || item.mapping_state === 'Mapped') && !pending;
 
   async function submit(choice: 'confirm' | 'reject') {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -332,6 +346,7 @@ function EvidenceDetail({
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The decision was not recorded.');
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   }
@@ -361,9 +376,14 @@ function EvidenceDetail({
             <p>
               <strong>{item.artefact_type ?? 'No artefact type suggested'}</strong>
               {suggested.length ? ` for ${suggested.join(', ')}` : ''}
-              {confidence !== null ? ` · confidence ${formatPercent(confidence)}` : ''}
+              {confidence !== null ? ` · ${confidenceBand(confidence)} confidence` : ''}
             </p>
-            {item.ai_rationale && <blockquote>{item.ai_rationale}</blockquote>}
+            {item.ai_rationale && (
+              <div>
+                <p className="muted">{"Model's reasoning, as generated and not reviewed"}</p>
+                <blockquote>{item.ai_rationale}</blockquote>
+              </div>
+            )}
             <p className="muted">Model {item.model_endpoint ?? 'not recorded'}</p>
           </div>
         )}
@@ -437,9 +457,17 @@ function EvidenceDetail({
           (canConfirm || canReject) && (
             <div className="inline-actions">
               {canConfirm && (
-                <Button onClick={() => void submit('confirm')} disabled={saving}>
-                  {saving ? 'Recording…' : 'Confirm mapping'}
-                </Button>
+                <div className="decision-consequence">
+                  <p>
+                    Confirming counts this artefact as <strong>{item.artefact_type}</strong>
+                    {suggested.length ? <> for {suggested.join(', ')}</> : null}. Coverage for{' '}
+                    {suggested.length ? 'those obligations' : 'them'} changes at the next daily run
+                    {lastRefreshedAt ? `; coverage was last refreshed ${formatShortDateTime(lastRefreshedAt)}` : ''}.
+                  </p>
+                  <Button onClick={() => void submit('confirm')} disabled={saving}>
+                    {saving ? 'Recording…' : 'Confirm mapping'}
+                  </Button>
+                </div>
               )}
               {canReject && (
                 <Button variant="outline" onClick={() => setMode('reject')} disabled={saving}>
