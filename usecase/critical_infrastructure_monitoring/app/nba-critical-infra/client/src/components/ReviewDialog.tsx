@@ -1,7 +1,7 @@
 import { sql } from '@databricks/appkit-ui/js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAnalyticsQuery, useScope } from '../lib/data';
-import { formatAge, formatHour, formatMetric, formatPeople, formatTime, toDate } from '../lib/format';
+import { formatAge, formatHour, formatMetric, formatPeople, formatStamp, toDate } from '../lib/format';
 import { CONSEQUENCE_FLOOR, FACTOR_HELP, FACTOR_LABELS, HAZARD_LABELS, STATUS_LABELS, contributions } from '../lib/model';
 import { isTrue, type DisruptionRow, type ImpactRow, type IncidentRow, type TelemetryRow } from '../lib/rows';
 import { HazardIcon, SectorBadge } from './icons';
@@ -58,6 +58,9 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState<Disposition | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDispatch, setConfirmingDispatch] = useState(false);
+  // A ref, not state: a second click in the same tick must be refused before React re-renders.
+  const inFlight = useRef(false);
 
   const parts = contributions(incident);
   const likelihood = Number(incident.likelihood);
@@ -67,6 +70,9 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
   const sev = incident.risk_rating === 'extreme' ? 'danger' : 'warn';
 
   async function decide(disposition: Disposition) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setConfirmingDispatch(false);
     setSubmitting(disposition);
     setError(null);
     const evidenceViewed = [
@@ -91,6 +97,7 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Decision was not recorded');
       setSubmitting(null);
+      inFlight.current = false;
     }
   }
 
@@ -123,13 +130,16 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
               {incident.risk_score}
             </div>
             <p className="meta" style={{ margin: '6px 0 0' }}>
-              Likelihood {likelihood.toFixed(2)} × consequence {multiplier.toFixed(2)}
+              Chance of failure {Math.round(likelihood * 100)}% · impact ×{multiplier.toFixed(2)}
+            </p>
+            <p className="meta" style={{ margin: '4px 0 0', maxWidth: '46ch' }}>
+              Score = chance of failure × impact, out of 100. Impact can lower the score by up to {Math.round((1 - CONSEQUENCE_FLOOR) * 100)}%, never raise it.
             </p>
           </div>
           {decided ? (
             <span className={incident.status === 'dispatched' ? 'pill success' : 'pill'}>
               <span className={`status-dot${incident.status === 'dispatched' ? '' : ' muted'}`} />
-              {STATUS_LABELS[String(incident.status)]} · {formatTime(incident.decided_ts)}
+              {STATUS_LABELS[String(incident.status)]} · {formatStamp(incident.decided_ts, now)}
             </span>
           ) : (
             <span className={`pill ${sev}`}>
@@ -141,7 +151,7 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
 
         <div className="card card-rule">
           <h3>Why this was flagged</h3>
-          <p className="lead">Likelihood of failure is a weighted sum of four factors, each scaled from normal (0) to clear evidence (1).</p>
+          <p className="lead">Chance of failure adds up four factors. Each is scored from 0 (normal) to 1 (clear evidence) and weighted.</p>
           <div className="stack" style={{ marginTop: 16 }}>
             {parts.map((p, i) => (
               <div className={`factor${i === 0 ? ' primary' : ''}`} key={p.factor} title={FACTOR_HELP[p.factor]}>
@@ -159,11 +169,10 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
             ))}
           </div>
           <p className="meta" style={{ marginTop: 14, marginBottom: 0 }}>
-            Consequence {consequence.toFixed(2)} is the larger of two readings. People {Number(incident.people_consequence_score).toFixed(2)}:{' '}
+            Impact {consequence.toFixed(2)} is the higher of two readings. People {Number(incident.people_consequence_score).toFixed(2)}:{' '}
             {formatPeople(incident.people_affected)} people relying on this asset
-            {Number(incident.downstream_assets) ? ` and the ${incident.downstream_assets} assets downstream of it` : ''}.
-            {incident.route_name ? ` Network ${Number(incident.network_consequence_score).toFixed(2)}: what its loss does to the ${incident.route_name}.` : ''} It scales
-            likelihood between {CONSEQUENCE_FLOOR} and 1.
+            {Number(incident.downstream_assets) ? ` and ${incident.downstream_assets} assets that depend on it` : ''}.
+            {incident.route_name ? ` Network ${Number(incident.network_consequence_score).toFixed(2)}: what losing this asset does to the ${incident.route_name}.` : ''}
           </p>
         </div>
 
@@ -177,7 +186,12 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
             ) : telemetry.data.length < 2 ? (
               <EmptyState title="Not enough readings in the last 24 hours" />
             ) : (
-              <TelemetryChart rows={telemetry.data} />
+              <>
+                <TelemetryChart rows={telemetry.data} />
+                <p className="meta" style={{ margin: '6px 0 0' }}>
+                  Latest reading {formatStamp(telemetry.data[telemetry.data.length - 1].event_ts, now, { seconds: true })}
+                </p>
+              </>
             )}
           </div>
         ) : null}
@@ -238,7 +252,7 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
               )}
             </dl>
             <p className="meta" style={{ margin: 0 }}>
-              Detours run along key freight routes only, so they are an upper bound on the real diversion.
+              Only key freight routes were checked, so the real diversion may be shorter than shown.
             </p>
           </div>
         ) : null}
@@ -279,7 +293,7 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
             <h3 style={{ marginTop: 8 }}>{decided ? 'Decision recorded' : 'Officer judgement required'}</h3>
             <p style={{ color: 'var(--ioc-muted)', marginBottom: 0 }}>
               {decided
-                ? `${incident.decided_by ?? 'An officer'} recorded this at ${formatTime(incident.decided_ts)}. A new decision is added to the record, never overwritten.`
+                ? `${incident.decided_by ?? 'An officer'} recorded this at ${formatStamp(incident.decided_ts, now)}. A new decision is added to the record, never overwritten.`
                 : 'Your identity, time, evidence viewed and disposition are retained in the governed audit table.'}
             </p>
           </div>
@@ -292,7 +306,7 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
 
         <div className="trust-note">
           <Icon.Shield />
-          <span>Transparent likelihood × consequence model over synthetic telemetry. Decision support only: no action is taken without an officer’s decision.</span>
+          <span>Score built from synthetic telemetry and shown in full above. Decision support only: no action is taken without an officer’s decision.</span>
         </div>
         {error ? (
           <p className="inline-error" role="alert">
@@ -300,6 +314,25 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
           </p>
         ) : null}
       </div>
+
+      {confirmingDispatch && !decided ? (
+        <div className="confirm-panel" id="dispatch-confirm" role="group" aria-label="Confirm crew dispatch">
+          <div>
+            <strong>Send a crew to {incident.asset_name}?</strong>
+            <p className="meta" style={{ margin: '4px 0 0' }}>
+              A physical crew goes to {incident.asset_name}, {incident.locality}. The decision is recorded under your identity. It cannot be deleted, only superseded by a later decision.
+            </p>
+          </div>
+          <div className="confirm-actions">
+            <button className="btn btn-secondary" onClick={() => setConfirmingDispatch(false)}>
+              Back
+            </button>
+            <button className="btn btn-primary" disabled={submitting != null} onClick={() => void decide('dispatch')}>
+              {submitting === 'dispatch' ? 'Recording…' : `Send crew to ${incident.asset_name}`}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="dialog-actions">
         <span className="meta">Recorded under your Unity Catalog identity</span>
@@ -309,8 +342,14 @@ function ReviewBody({ incident, impacts, disruption, now, onClose, onDecided }: 
         <button className="btn btn-secondary" disabled={submitting != null} onClick={() => void decide('notify')}>
           {submitting === 'notify' ? 'Recording…' : 'Notify operator'}
         </button>
-        <button className="btn btn-primary" disabled={submitting != null} onClick={() => void decide('dispatch')}>
-          {submitting === 'dispatch' ? 'Recording…' : 'Dispatch crew'}
+        <button
+          className="btn btn-primary"
+          disabled={submitting != null}
+          aria-expanded={confirmingDispatch}
+          aria-controls="dispatch-confirm"
+          onClick={() => (confirmingDispatch ? setConfirmingDispatch(false) : setConfirmingDispatch(true))}
+        >
+          {submitting === 'dispatch' ? 'Recording…' : 'Dispatch crew…'}
         </button>
       </div>
     </>

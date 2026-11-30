@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { formatAge, formatPeople, formatTime } from '../lib/format';
+import { formatAge, formatPeople, formatStamp } from '../lib/format';
 import { SECTORS, SECTOR_LABELS, STATUS_LABELS } from '../lib/model';
-import type { IncidentRow } from '../lib/rows';
+import { operatorImpact, type IncidentRow } from '../lib/rows';
 import { SectorBadge } from './icons';
 import { EmptyState, ErrorState, Icon, Skeleton } from './primitives';
 
 const PAGE = 8;
+
 
 interface Props {
   now: Date;
@@ -157,13 +158,13 @@ export function IncidentQueue({ now, incidents, loading, refreshing, error, sect
                       </span>
                       <div className="impact-line">
                         {Number(row.downstream_assets) > 0
-                          ? `${row.impact_summary} · ${formatPeople(row.people_affected)} people`
+                          ? `${operatorImpact(row.impact_summary)} · ${formatPeople(row.people_affected)} people`
                           : `${formatPeople(row.people_served)} people served`}
                       </div>
                     </div>
                     <div className="row-actions">
                       {decided ? (
-                        <span className={row.status === 'dispatched' ? 'pill success' : 'pill'} title={`${row.decided_by ?? ''} at ${formatTime(row.decided_ts)}`}>
+                        <span className={row.status === 'dispatched' ? 'pill success' : 'pill'} title={`${row.decided_by ?? ''} at ${formatStamp(row.decided_ts, now)}`}>
                           {STATUS_LABELS[String(row.status)]}
                         </span>
                       ) : null}

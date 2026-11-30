@@ -71,6 +71,30 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Marks the primary nav when it scrolls sideways (phones): data-overflow shows the fade that
+ * signals more items, data-end drops it once the last item is in view, and the active item is
+ * kept on screen.
+ */
+function useNavOverflow(ref: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav) return;
+    const update = () => {
+      const overflowing = nav.scrollWidth > nav.clientWidth + 1;
+      nav.dataset.overflow = String(overflowing);
+      nav.dataset.end = String(!overflowing || nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 2);
+    };
+    update();
+    nav.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      nav.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [ref]);
+}
+
 function useNow(intervalMs = 30_000) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -171,8 +195,22 @@ function OperationsCentre({ session, onRefresh }: { session: Session; onRefresh:
     return () => window.clearInterval(id);
   }, [doRefresh]);
 
+  const navRef = useRef<HTMLElement>(null);
+  useNavOverflow(navRef);
+  useEffect(() => {
+    // on a phone the nav scrolls sideways: keep the section in view on screen
+    navRef.current?.querySelector<HTMLElement>('.nav-link.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [active]);
+
+  const openDisclosure = (id: string) => {
+    const el = document.getElementById(id);
+    if (el instanceof HTMLDetailsElement) el.open = true;
+  };
+
   const scrollTo = (id: string) => {
     setActive(id);
+    // secondary panels are collapsed by default; the nav and footer open them on the way in
+    if (id === 'assets') openDisclosure('asset-register');
     document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   };
 
@@ -197,7 +235,7 @@ function OperationsCentre({ session, onRefresh }: { session: Session; onRefresh:
             </span>
             <span className="brand-text">Infrastructure Operations Centre</span>
           </a>
-          <nav aria-label="Primary navigation">
+          <nav aria-label="Primary navigation" ref={navRef}>
             {NAV.map((n) => (
               <button key={n.id} className={`nav-link${active === n.id ? ' active' : ''}`} aria-current={active === n.id ? 'true' : undefined} onClick={() => scrollTo(n.id)}>
                 {n.label}
@@ -257,7 +295,7 @@ function OperationsCentre({ session, onRefresh }: { session: Session; onRefresh:
           error={network.error}
           onReview={setTarget}
         />
-        <AssetRegister rows={register.data} incidentsByAsset={incidentsByAsset} loading={register.loading} error={register.error} onReview={setTarget} />
+        <AssetRegister now={now} rows={register.data} incidentsByAsset={incidentsByAsset} loading={register.loading} error={register.error} onReview={setTarget} />
         <Handover
           now={now}
           incidents={incidents.data}
@@ -274,7 +312,7 @@ function OperationsCentre({ session, onRefresh }: { session: Session; onRefresh:
           <span>Infrastructure Operations Centre · built on Databricks · synthetic data for demonstration</span>
           <span className="meta">
             Decision support only ·{' '}
-            <a href="#audit-log" onClick={(e) => { e.preventDefault(); scrollTo('assurance'); }} style={{ textDecoration: 'underline' }}>
+            <a href="#audit-log" onClick={(e) => { e.preventDefault(); openDisclosure('audit-log'); scrollTo('assurance'); }} style={{ textDecoration: 'underline' }}>
               Audit log
             </a>{' '}
             · Governed by Unity Catalog

@@ -45,3 +45,15 @@ export function groupBy<T>(rows: T[] | null, key: (row: T) => string): Map<strin
  * generated types say boolean). "false" is truthy, so always test booleans through this.
  */
 export const isTrue = (value: unknown): boolean => value === true || value === 'true';
+
+/**
+ * The pipeline writes dependency impact as "Supplies 2 assets across water, energy" (shorthand
+ * for the officer). Restate that in plain words; the network phrase after the separator is already
+ * operator wording and is kept as is. Source wording lives in src/06_risk_incidents.py.
+ */
+export function operatorImpact(summary: string | null | undefined): string {
+  if (!summary) return '';
+  return summary.replace(/^Supplies (\d+) assets? across ([^·]+?)\s*(?=·|$)/, (_, n: string, sectors: string) =>
+    `${n} dependent asset${n === '1' ? '' : 's'} in ${sectors.trim()}`,
+  );
+}

@@ -1,4 +1,4 @@
-import { countPhrase, formatMinutes, formatShortDateTime, formatTime } from '../lib/format';
+import { countPhrase, formatAge, formatShortDateTime, formatStamp, formatTime, toDate } from '../lib/format';
 import { DISPOSITION_LABELS } from '../lib/model';
 import type { DecisionRow, HazardRow, IncidentRow, OpsStatusRow } from '../lib/rows';
 import { feedHealth } from '../lib/status';
@@ -20,9 +20,13 @@ export function Handover({ now, incidents, hazards, ops, decisions, decisionsLoa
   const extremeOpen = open.filter((a) => a.risk_rating === 'extreme').length;
   const dispatched = (incidents ?? []).filter((a) => a.status === 'dispatched').length;
   const notified = (incidents ?? []).filter((a) => a.status === 'notified').length;
-  const oldest = open.reduce((max, a) => Math.max(max, Number(a.age_minutes) || 0), 0);
+  // Age is measured from when each incident was raised, against the same clock the cards use.
+  const oldestRaised = open.reduce<Date | null>((min, a) => {
+    const raised = toDate(a.created_ts);
+    return raised && (!min || raised < min) ? raised : min;
+  }, null);
   const endingSoon = (hazards ?? []).filter((h) => Number(h.hours_remaining) <= 12).length;
-  const health = feedHealth(ops);
+  const health = feedHealth(ops, now);
   const ready = incidents != null && ops != null;
 
   const checks = [
@@ -32,7 +36,7 @@ export function Handover({ now, incidents, hazards, ops, decisions, decisionsLoa
       meta:
         open.length === 0
           ? 'Every incident has a recorded decision.'
-          : `${extremeOpen ? `${extremeOpen} extreme. ` : ''}Oldest open incident: ${oldest < 120 ? `${oldest} minute${oldest === 1 ? '' : 's'}` : formatMinutes(oldest)}.`,
+          : `${extremeOpen ? `${extremeOpen} extreme. ` : ''}Oldest raised ${oldestRaised ? formatAge(oldestRaised, now) : '—'} ago.`,
     },
     {
       ok: true,
@@ -47,7 +51,7 @@ export function Handover({ now, incidents, hazards, ops, decisions, decisionsLoa
     {
       ok: health.current,
       title: health.current ? 'Telemetry feeds current' : 'Telemetry is not current',
-      meta: ops ? `Last ingest ${formatTime(ops.latest_ingest_ts)} · ${ops.sensors_reporting} of ${ops.sensors_total} sensors reporting.` : 'Checking feed status…',
+      meta: ops ? `Last ingest ${formatStamp(ops.latest_ingest_ts, now)} · ${ops.sensors_reporting} of ${ops.sensors_total} sensors reporting.` : 'Checking feed status…',
     },
   ];
 
@@ -61,9 +65,15 @@ export function Handover({ now, incidents, hazards, ops, decisions, decisionsLoa
             Outstanding incidents, crews, operator actions and warnings are current as of <span className="num">{formatTime(now)}</span>.
           </p>
 
-          <div className="decision-log" id="audit-log">
-            <h3>Decision record</h3>
-            <p className="meta" style={{ marginTop: 0 }}>
+          <details className="decision-log" id="audit-log">
+            <summary>
+              <span className="disclose-title">Decision record</span>
+              <span className="meta">
+                {decisions && decisions.length > 0 ? `${Math.min(decisions.length, 6)} most recent` : 'None recorded yet'}
+                <span className="disclose-cue"> · Show</span>
+              </span>
+            </summary>
+            <p className="meta" style={{ marginTop: 12 }}>
               Every disposition is written to the governed audit table with the officer’s Unity Catalog identity, time and evidence viewed.
             </p>
             {decisionsError && !decisions ? (
@@ -87,7 +97,7 @@ export function Handover({ now, incidents, hazards, ops, decisions, decisionsLoa
                 ))}
               </div>
             )}
-          </div>
+          </details>
         </div>
 
         <div className="checklist">
@@ -104,7 +114,7 @@ export function Handover({ now, incidents, hazards, ops, decisions, decisionsLoa
             <Icon.Shield />
             <div>
               <strong>Decision support only</strong>
-              <div className="meta">Scores come from a transparent likelihood × consequence model. An officer’s judgement decides every action.</div>
+              <div className="meta">Each score is chance of failure × impact, and every factor behind it is shown. An officer’s judgement decides every action.</div>
             </div>
           </div>
         </div>
