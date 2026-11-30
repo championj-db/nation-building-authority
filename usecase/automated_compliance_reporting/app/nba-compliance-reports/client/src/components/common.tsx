@@ -80,16 +80,20 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
       <AlertTriangle />
       <AlertTitle>This view could not be loaded</AlertTitle>
       <AlertDescription>
-        <p>{message}</p>
         {onRetry ? (
+          <p>Try loading it again. If it still fails, ask your platform team to check the data service.</p>
+        ) : (
+          <p>Reload the page. If it still fails, ask your platform team to check that the data service is running.</p>
+        )}
+        {onRetry && (
           <Button size="sm" variant="outline" onClick={onRetry}>
             <RotateCw /> Try again
           </Button>
-        ) : (
-          <p>
-            Reload the page. If it keeps failing, check the SQL warehouse is running and the app can read the schema.
-          </p>
         )}
+        <details className="error-details">
+          <summary>Technical details</summary>
+          <p className="muted">{message}</p>
+        </details>
       </AlertDescription>
     </Alert>
   );

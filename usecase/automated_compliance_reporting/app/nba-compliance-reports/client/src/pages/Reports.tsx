@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   Alert,
   AlertDescription,
   AlertTitle,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -19,7 +20,7 @@ import {
   useAnalyticsQuery,
 } from '@databricks/appkit-ui/react';
 import { sql } from '@databricks/appkit-ui/js';
-import { ExternalLink, FileCheck2, FileDown, Sparkles } from 'lucide-react';
+import { ExternalLink, FileCheck2, FileDown, Sparkles, Stamp } from 'lucide-react';
 import {
   api,
   isRunSuccessful,
@@ -199,7 +200,9 @@ export function ReportsPage() {
           open={Boolean(selected)}
           onClose={() => setFilters({ id: '' })}
           title={selected ? `${selected.report_id} · ${selected.title}` : 'Report detail'}
-          placeholder={<p>Select a report to review its findings, approve it, download its package or reproduce it.</p>}
+          placeholder={
+            <p>Select a report to review its findings, submit or issue it, download its package or reproduce it.</p>
+          }
         >
           {selected && (
             <ReportDetail
@@ -237,6 +240,9 @@ function ReportDetail({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [findingFilter, setFindingFilter] = useState<'issues' | 'all'>('issues');
+  const [understandsFinal, setUnderstandsFinal] = useState(false);
+  // Guards against a second submit before React re-renders with saving=true.
+  const inFlight = useRef(false);
 
   const submitter = [...(workflow?.history ?? [])].reverse().find((e) => e.status === 'Ready for approval')?.changed_by;
   const ownSubmission = Boolean(submitter && config?.user && submitter.toLowerCase() === config.user.toLowerCase());
@@ -244,6 +250,8 @@ function ReportDetail({
   const aiSummary = bool(report.summary_ai_generated);
 
   async function changeStatus(next: string) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -253,10 +261,12 @@ function ReportDetail({
       });
       setAction(null);
       setComment('');
+      setUnderstandsFinal(false);
       onChanged();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The status was not changed.');
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   }
@@ -284,10 +294,10 @@ function ReportDetail({
       hint: 'Another person approves and issues the report.',
     },
     Issued: {
-      title: 'Approve and issue',
+      title: 'Issue report',
       button: 'Issue report',
       requireComment: false,
-      hint: 'Issuing is final. The report and its evidence snapshot cannot be changed afterwards.',
+      hint: 'Issuing is final. It records this report as issued under your name and the time. The report and its evidence snapshot cannot be edited or reissued. A correction needs a new report.',
     },
     Draft: {
       title: 'Return to draft',
@@ -354,11 +364,36 @@ function ReportDetail({
               onChange={(e) => setComment(e.target.value)}
               required={actionCopy[action].requireComment}
             />
+            {action === 'Issued' && (
+              <label className="confirm-check">
+                <Checkbox
+                  checked={understandsFinal}
+                  onCheckedChange={(next) => setUnderstandsFinal(next === true)}
+                  aria-describedby="issue-final-note"
+                />
+                <span id="issue-final-note">I understand issuing is final and cannot be undone.</span>
+              </label>
+            )}
             <div className="inline-actions">
-              <Button type="submit" disabled={saving || (actionCopy[action].requireComment && !comment.trim())}>
+              <Button
+                type="submit"
+                disabled={
+                  saving ||
+                  (actionCopy[action].requireComment && !comment.trim()) ||
+                  (action === 'Issued' && !understandsFinal)
+                }
+              >
                 {saving ? 'Recording…' : actionCopy[action].button}
               </Button>
-              <Button type="button" variant="outline" onClick={() => setAction(null)} disabled={saving}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setAction(null);
+                  setUnderstandsFinal(false);
+                }}
+                disabled={saving}
+              >
                 Cancel
               </Button>
             </div>
@@ -369,11 +404,12 @@ function ReportDetail({
             {status === 'Ready for approval' && (
               <>
                 <Button
+                  variant="outline"
                   onClick={() => setAction('Issued')}
                   disabled={ownSubmission}
-                  title={ownSubmission ? 'You submitted this report. Another person must approve it.' : undefined}
+                  title={ownSubmission ? 'You submitted this report. Another person must issue it.' : undefined}
                 >
-                  Approve and issue
+                  <Stamp /> Issue report…
                 </Button>
                 <Button variant="outline" onClick={() => setAction('Draft')}>
                   Return to draft
@@ -386,7 +422,7 @@ function ReportDetail({
           </div>
         )}
         {ownSubmission && status === 'Ready for approval' && !action && (
-          <p className="panel-footnote">You submitted this report, so another person must approve and issue it.</p>
+          <p className="panel-footnote">You submitted this report, so another person must issue it.</p>
         )}
         {error && (
           <Alert variant="destructive" className="inline-alert" role="alert">

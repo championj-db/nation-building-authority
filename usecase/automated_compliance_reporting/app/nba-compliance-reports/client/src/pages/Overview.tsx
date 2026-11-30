@@ -58,6 +58,8 @@ export function OverviewPage() {
 
   const row = overview.data?.[0];
   const ageDays = row ? -(daysFrom(row.as_of_date) ?? 0) : 0;
+  const stale = ageDays > STALE_AFTER_DAYS;
+  const asAt = row ? `as at ${formatDate(row.as_of_date)}` : '';
   const all = useMemo(() => obligations.data ?? [], [obligations.data]);
   const rows = useMemo(
     () =>
@@ -180,7 +182,7 @@ export function OverviewPage() {
       >
         {row && (
           <>
-            {ageDays > STALE_AFTER_DAYS ? (
+            {stale ? (
               <Alert className="stale-alert">
                 <AlertTriangle />
                 <AlertTitle>Coverage is {ageDays} days old</AlertTitle>
@@ -195,7 +197,8 @@ export function OverviewPage() {
               {formatDateTime(row.refreshed_at)} · last evidence collected {formatDateTime(row.last_collected_at)}
               {num(row.sources_not_online) ? ` · ${plural(num(row.sources_not_online)!, 'source')} not online` : ''}
             </p>
-            <section className="kpi-grid" aria-label="Summary">
+            {stale && <p className="stale-asat">Figures {asAt}. They may not reflect current gaps or expiries.</p>}
+            <section className={`kpi-grid ${stale ? 'is-stale' : ''}`} aria-label={`Summary ${asAt}`}>
               {kpis.map((kpi) => {
                 const active = kpi.status ? filters.status === kpi.status : !filters.status;
                 return (
@@ -341,11 +344,15 @@ export function OverviewPage() {
 
           <Panel
             title="Needs attention"
-            note={
+            className={stale ? 'is-stale' : ''}
+            note={[
               attentionItems.length
                 ? `${plural(attentionItems.length, 'open alert')}, most severe first`
-                : 'Open gap and expiry alerts'
-            }
+                : 'Open gap and expiry alerts',
+              stale && asAt,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             flush
           >
             <QueryState

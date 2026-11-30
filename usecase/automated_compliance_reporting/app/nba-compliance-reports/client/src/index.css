@@ -13,7 +13,8 @@
   color-scheme: light;
 
   /* Brand palette (Databricks brand tokens) */
-  --db-lava-600: #ff3621;
+  --db-lava-600: #ff3621; /* accent: focus rings, lines, non-text marks (3:1 on surfaces) */
+  --db-lava-700: #d62f18; /* filled controls with white text: 4.91:1 (AA 4.5:1 minimum) */
   --db-navy-900: #0b2026;
   --db-dark-mid: #143d4a;
   --db-oat-light: #f9f7f4;
@@ -70,7 +71,7 @@
   --card-foreground: var(--text);
   --popover: var(--surface-raised);
   --popover-foreground: var(--text);
-  --primary: var(--db-lava-600);
+  --primary: var(--db-lava-700);
   --primary-foreground: var(--db-white);
   --secondary: var(--db-oat-medium);
   --secondary-foreground: var(--text);
@@ -88,7 +89,7 @@
   --color-card-foreground: var(--text);
   --color-popover: var(--surface-raised);
   --color-popover-foreground: var(--text);
-  --color-primary: var(--db-lava-600);
+  --color-primary: var(--db-lava-700);
   --color-primary-foreground: var(--db-white);
   --color-secondary: var(--db-oat-medium);
   --color-secondary-foreground: var(--text);
@@ -272,6 +273,7 @@ pre {
 .nav-text {
   flex: 1;
 }
+/* Review count: neutral, not an error count. Sidebar is navy, so the badge is a light tint with oat text. */
 .nav-badge {
   min-width: 22px;
   height: 22px;
@@ -279,9 +281,13 @@ pre {
   border-radius: 999px;
   display: inline-grid;
   place-items: center;
-  background: var(--db-lava-600);
-  color: var(--db-white);
+  background: color-mix(in oklab, var(--db-oat-light), transparent 82%);
+  color: var(--db-oat-light);
   font: 500 0.75rem var(--mono);
+}
+.nav-link.active .nav-badge {
+  background: var(--db-navy-900);
+  color: var(--db-oat-light);
 }
 .sidebar-note {
   margin-top: auto;
@@ -1250,6 +1256,46 @@ main:focus {
   border-color: color-mix(in oklab, var(--db-warning), transparent 40%);
   background: var(--tint-warn);
 }
+/* Stale coverage: figures are shown but muted and labelled with their as-at date. */
+.stale-asat {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+.is-stale .kpi {
+  border-style: dashed;
+}
+.is-stale .kpi-label,
+.is-stale .kpi strong,
+.is-stale .panel-body {
+  color: var(--text-muted);
+}
+.confirm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.decision-consequence {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.decision-consequence p {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+.error-details {
+  margin-top: var(--space-2);
+}
+.error-details summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.error-details p {
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
 .info-alert {
   background: var(--surface-raised);
 }
@@ -1298,7 +1344,7 @@ main:focus {
   padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-md);
-  background: var(--db-lava-600);
+  background: var(--db-lava-700);
   color: var(--db-white);
   font-weight: 500;
   cursor: pointer;
