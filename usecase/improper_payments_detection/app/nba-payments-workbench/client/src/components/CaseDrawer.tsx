@@ -105,7 +105,9 @@ export function CaseDrawer({
         <div className="drawer-body">
           <div className="empty">
             <strong>{caseId} is not in the governed queue</strong>
-            <p>It may have been rescored below the case threshold, or you may not have access to it in Unity Catalog.</p>
+            <p>
+              It may have been rescored below the case threshold, or you may not have access to it in Unity Catalog.
+            </p>
           </div>
         </div>
       )}
@@ -127,174 +129,220 @@ function CaseBody({ item, caseStates, onDone }: { item: QueueCase; caseStates: C
   // scale: a model factor shows its share of the model's own contribution; a rule is a rule.
   const modelTotal = factorRows.filter((f) => f.source !== 'rule').reduce((n, f) => n + Math.abs(f.contribution), 0);
   const paymentRows = (payments.data ?? []) as PaymentRow[];
+  const outcomeRef = useRef<HTMLFormElement>(null);
+  const decisionRef = useRef<HTMLDivElement>(null);
+  const recordOutcome = () =>
+    revealSection(outcomeRef.current, outcomeRef.current?.querySelector<HTMLInputElement>('input[name="outcome"]'));
+  const viewDecision = () => revealSection(decisionRef.current);
 
   return (
-    <div className="drawer-body">
-      <div className="case-summary">
-        <div className="mini">
-          <span>Risk score</span>
-          <strong>{item.risk_score} / 100</strong>
-        </div>
-        <div className="mini">
-          <span>Payment value</span>
-          <strong>{money(item.payment_value)}</strong>
-        </div>
-        <div className="mini">
-          <span>Queue age</span>
-          <strong>{days(item.age_days)}</strong>
-        </div>
-      </div>
-
-      <Holder item={item} caseStates={caseStates} user={user} />
-
-      <section className="evidence" aria-labelledby="factors-h">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h3 id="factors-h">Why this case was prioritised</h3>
-          <RiskBadge score={item.risk_score} band={item.risk_band} />
-        </div>
-        {factors.loading && !factors.data ? (
-          <div className="stack" style={{ marginTop: 16 }}>
-            <Skeleton width="70%" />
-            <Skeleton width="90%" />
-            <Skeleton width="60%" />
+    <>
+      <div className="drawer-body">
+        <div className="case-summary">
+          <div className="mini">
+            <span>Risk score</span>
+            <strong>{item.risk_score} / 100</strong>
           </div>
-        ) : factors.error ? (
-          <div style={{ marginTop: 16 }}>
-            <ErrorNotice title="Contributing factors could not be loaded" message={factors.error} />
+          <div className="mini">
+            <span>Payment value</span>
+            <strong>{money(item.payment_value)}</strong>
           </div>
-        ) : (
-          <ol className="evidence-list">
-            {factorRows.map((f) => (
-              <li className="evidence-item" key={f.rank}>
-                <span className="evidence-index" aria-hidden="true">
-                  {String(f.rank).padStart(2, '0')}
-                </span>
-                <div>
-                  <strong>{f.title}</strong>
-                  <p>{f.detail}</p>
-                  {f.source === 'rule' ? (
-                    <div className="weight">
-                      <span className="weight-tag">Rule signal</span>
-                      <span>A defined pattern matched in the source records</span>
-                    </div>
-                  ) : (
-                    <div className="weight">
-                      <span className="weight-track" aria-hidden="true">
-                        <span className="weight-fill" style={{ display: 'block', width: `${modelTotal > 0 ? (Math.abs(f.contribution) / modelTotal) * 100 : 0}%` }} />
-                      </span>
-                      <span>
-                        Model pattern · {modelTotal > 0 ? pct(Math.abs(f.contribution) / modelTotal) : '–'} of the model’s contribution here
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </li>
-            ))}
-            {factorRows.length === 0 && <li className="muted">No contributing factors were retained for this score.</li>}
-          </ol>
-        )}
-      </section>
-
-      <section className="evidence" aria-labelledby="graph-h">
-        <h3 id="graph-h">Linked entity view</h3>
-        <p className="muted">The resolved records and shared attributes that contributed to this score.</p>
-        {(nodes.loading && !nodes.data) || (edges.loading && !edges.data) ? (
-          <Skeleton height={220} style={{ marginTop: 16, borderRadius: 16 }} />
-        ) : nodes.error || edges.error ? (
-          <div style={{ marginTop: 16 }}>
-            <ErrorNotice title="The linked entity view could not be loaded" message={nodes.error ?? edges.error} />
+          <div className="mini">
+            <span>Queue age</span>
+            <strong>{days(item.age_days)}</strong>
           </div>
-        ) : (
-          <EntityGraph nodes={(nodes.data ?? []) as GraphNode[]} edges={(edges.data ?? []) as GraphEdge[]} />
-        )}
-      </section>
-
-      <section className="evidence" aria-labelledby="payments-h">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h3 id="payments-h">Payments in this case</h3>
-          <span className="muted xs">{plural(item.payment_count, 'flagged payment')}</span>
         </div>
-        {payments.loading && !payments.data ? (
-          <Skeleton height={120} style={{ marginTop: 16 }} />
-        ) : payments.error ? (
-          <div style={{ marginTop: 16 }}>
-            <ErrorNotice title="Payments could not be loaded" message={payments.error} />
+
+        <section className="evidence" aria-labelledby="factors-h">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h3 id="factors-h">Why this case was prioritised</h3>
+            <RiskBadge score={item.risk_score} band={item.risk_band} />
           </div>
-        ) : (
-          <div className="table-wrap" style={{ marginTop: 12 }}>
-            <table className="payments-table">
-              <thead>
-                <tr>
-                  <th scope="col">Date</th>
-                  <th scope="col">Invoice</th>
-                  <th scope="col">Approved by</th>
-                  <th scope="col" className="num-col">
-                    Amount
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {paymentRows.slice(0, 8).map((p) => (
-                  <tr key={p.payment_id}>
-                    <td className="mono">{shortDate(p.payment_date)}</td>
-                    <td className="mono">
-                      {p.flagged && <span className="flag-dot" aria-hidden="true" />}
-                      {p.invoice_ref}
-                      {p.flagged && <span className="sr-only"> (flagged)</span>}
-                    </td>
-                    <td>{p.approver}</td>
-                    <td className="money">{money(p.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {paymentRows.length > 8 && <p className="muted xs" style={{ padding: '8px 12px 0' }}>{plural(paymentRows.length - 8, 'earlier payment')} not shown.</p>}
-            {paymentRows.some((p) => p.flagged) && (
-              <p className="muted xs" style={{ padding: '8px 12px 0' }}>
-                <span className="flag-dot" aria-hidden="true" />
-                Flagged by the scoring model
-              </p>
-            )}
-          </div>
-        )}
-      </section>
-
-      <div className="assurance">
-        <strong>Decision support only.</strong> The risk score does not establish wrongdoing. Verify source records, follow procedural fairness
-        requirements, and record the basis for any escalation.
-      </div>
-
-      {item.status === 'closed' ? (
-        <Decision history={history.data} />
-      ) : (
-        <OutcomeForm item={item} caseStates={caseStates} user={user} onDone={onDone} />
-      )}
-
-      {caseStates.enabled && history.data && history.data.events.length > 0 && (
-        <section className="evidence" aria-labelledby="record-h">
-          <h3 id="record-h">Case record</h3>
-          <ul className="history">
-            {history.data.events.map((e) => (
-              <li key={e.event_id}>
-                <time dateTime={e.created_at}>{dateTime(e.created_at)}</time>
-                <span>
-                  {e.event_type === 'assigned' && `Assigned to ${personName(e.actor)}`}
-                  {e.event_type === 'released' && `Returned to the queue by ${personName(e.actor)}`}
-                  {e.event_type === 'outcome' && `${(e.detail ?? '').startsWith('escalated') ? 'Escalated for assessment' : 'Indicator cleared'} by ${personName(e.actor)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {factors.loading && !factors.data ? (
+            <div className="stack" style={{ marginTop: 16 }}>
+              <Skeleton width="70%" />
+              <Skeleton width="90%" />
+              <Skeleton width="60%" />
+            </div>
+          ) : factors.error ? (
+            <div style={{ marginTop: 16 }}>
+              <ErrorNotice title="Contributing factors could not be loaded" message={factors.error} />
+            </div>
+          ) : (
+            <ol className="evidence-list">
+              {factorRows.map((f) => (
+                <li className="evidence-item" key={f.rank}>
+                  <span className="evidence-index" aria-hidden="true">
+                    {String(f.rank).padStart(2, '0')}
+                  </span>
+                  <div>
+                    <strong>{f.title}</strong>
+                    <p>{f.detail}</p>
+                    {f.source === 'rule' ? (
+                      <div className="weight">
+                        <span className="weight-tag">Rule signal</span>
+                        <span>A defined pattern matched in the source records</span>
+                      </div>
+                    ) : (
+                      <div className="weight">
+                        <span className="weight-track" aria-hidden="true">
+                          <span
+                            className="weight-fill"
+                            style={{
+                              display: 'block',
+                              width: `${modelTotal > 0 ? (Math.abs(f.contribution) / modelTotal) * 100 : 0}%`,
+                            }}
+                          />
+                        </span>
+                        <span>
+                          Model pattern · {modelTotal > 0 ? pct(Math.abs(f.contribution) / modelTotal) : '–'} of the
+                          model’s contribution here
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ))}
+              {factorRows.length === 0 && (
+                <li className="muted">No contributing factors were retained for this score.</li>
+              )}
+            </ol>
+          )}
         </section>
-      )}
-    </div>
+
+        <section className="evidence" aria-labelledby="graph-h">
+          <h3 id="graph-h">Linked entity view</h3>
+          <p className="muted">The resolved records and shared attributes that contributed to this score.</p>
+          {(nodes.loading && !nodes.data) || (edges.loading && !edges.data) ? (
+            <Skeleton height={220} style={{ marginTop: 16, borderRadius: 16 }} />
+          ) : nodes.error || edges.error ? (
+            <div style={{ marginTop: 16 }}>
+              <ErrorNotice title="The linked entity view could not be loaded" message={nodes.error ?? edges.error} />
+            </div>
+          ) : (
+            <EntityGraph nodes={(nodes.data ?? []) as GraphNode[]} edges={(edges.data ?? []) as GraphEdge[]} />
+          )}
+        </section>
+
+        <section className="evidence" aria-labelledby="payments-h">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h3 id="payments-h">Payments in this case</h3>
+            <span className="muted xs">{plural(item.payment_count, 'flagged payment')}</span>
+          </div>
+          {payments.loading && !payments.data ? (
+            <Skeleton height={120} style={{ marginTop: 16 }} />
+          ) : payments.error ? (
+            <div style={{ marginTop: 16 }}>
+              <ErrorNotice title="Payments could not be loaded" message={payments.error} />
+            </div>
+          ) : (
+            <div className="table-wrap" style={{ marginTop: 12 }}>
+              <table className="payments-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Invoice</th>
+                    <th scope="col">Approved by</th>
+                    <th scope="col" className="num-col">
+                      Amount
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paymentRows.slice(0, 8).map((p) => (
+                    <tr key={p.payment_id}>
+                      <td className="mono">{shortDate(p.payment_date)}</td>
+                      <td className="mono">
+                        {p.flagged && <span className="flag-dot" aria-hidden="true" />}
+                        {p.invoice_ref}
+                        {p.flagged && <span className="sr-only"> (flagged)</span>}
+                      </td>
+                      <td>{p.approver}</td>
+                      <td className="money">{money(p.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {paymentRows.length > 8 && (
+                <p className="muted xs" style={{ padding: '8px 12px 0' }}>
+                  {plural(paymentRows.length - 8, 'earlier payment')} not shown.
+                </p>
+              )}
+              {paymentRows.some((p) => p.flagged) && (
+                <p className="muted xs" style={{ padding: '8px 12px 0' }}>
+                  <span className="flag-dot" aria-hidden="true" />
+                  Flagged by the scoring model
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        <div className="assurance">
+          <strong>Decision support only.</strong> The risk score does not establish wrongdoing. Verify source records,
+          follow procedural fairness requirements, and record the basis for any escalation.
+        </div>
+
+        {item.status === 'closed' ? (
+          <div ref={decisionRef} className="decision-anchor">
+            <Decision history={history.data} />
+          </div>
+        ) : (
+          <OutcomeForm item={item} caseStates={caseStates} user={user} onDone={onDone} formRef={outcomeRef} />
+        )}
+
+        {caseStates.enabled && history.data && history.data.events.length > 0 && (
+          <section className="evidence" aria-labelledby="record-h">
+            <h3 id="record-h">Case record</h3>
+            <ul className="history">
+              {history.data.events.map((e) => (
+                <li key={e.event_id}>
+                  <time dateTime={e.created_at}>{dateTime(e.created_at)}</time>
+                  <span>
+                    {e.event_type === 'assigned' && `Assigned to ${personName(e.actor)}`}
+                    {e.event_type === 'released' && `Returned to the queue by ${personName(e.actor)}`}
+                    {e.event_type === 'outcome' &&
+                      `${(e.detail ?? '').startsWith('escalated') ? 'Escalated for assessment' : 'Indicator cleared'} by ${personName(e.actor)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+      <DecisionBar item={item} caseStates={caseStates} user={user} onRecord={recordOutcome} onDecision={viewDecision} />
+    </>
   );
 }
 
-function Holder({ item, caseStates, user }: { item: QueueCase; caseStates: CaseStates; user: string | null }) {
+/** Scroll a section below the sticky drawer head, and optionally focus its first control. */
+function revealSection(section: HTMLElement | null, focusTarget?: HTMLElement | null) {
+  if (!section) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  section.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  focusTarget?.focus({ preventScroll: true });
+}
+
+/**
+ * The decision strip pinned to the bottom of the drawer: score and band, primary signal, status,
+ * and the one primary action for the case's state. Keeps the decision in reach while the evidence
+ * scrolls above it.
+ */
+function DecisionBar({
+  item,
+  caseStates,
+  user,
+  onRecord,
+  onDecision,
+}: {
+  item: QueueCase;
+  caseStates: CaseStates;
+  user: string | null;
+  onRecord: () => void;
+  onDecision: () => void;
+}) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  if (!caseStates.enabled || item.status === 'closed') return null;
   const mine = item.status === 'review' && item.assignee === user;
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -309,23 +357,72 @@ function Holder({ item, caseStates, user }: { item: QueueCase; caseStates: CaseS
     }
   };
   return (
-    <div className="holder">
-      <StatusLabel status={item.status} assignee={item.assignee} user={user} />
-      {item.status === 'unassigned' && (
-        <button type="button" className="button small" disabled={busy} onClick={() => void run(() => caseStates.assign(item.case_id), `${item.case_id} is now in review with you.`)}>
-          {busy ? 'Assigning…' : 'Assign to me'}
-        </button>
+    <section className="decision-bar" aria-label="Decision">
+      <div className="decision-bar-facts">
+        <RiskBadge score={item.risk_score} band={item.risk_band} />
+        <span className="decision-signal">
+          <span className="muted xs">Primary signal</span>
+          <strong>{item.primary_signal_label}</strong>
+        </span>
+        <StatusLabel status={item.status} assignee={item.assignee} user={user} />
+      </div>
+      {caseStates.enabled && (
+        <div className="decision-bar-actions">
+          {item.status === 'closed' ? (
+            <button type="button" className="button small" onClick={onDecision}>
+              View decision
+            </button>
+          ) : (
+            <>
+              {mine && (
+                <button
+                  type="button"
+                  className="button small ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() => caseStates.release(item.case_id), `${item.case_id} is back in the queue.`)
+                  }
+                >
+                  Return to queue
+                </button>
+              )}
+              {/* One primary action per state: Assign while unassigned, the outcome submit once it is yours. */}
+              <button type="button" className="button small" onClick={onRecord}>
+                Record outcome
+              </button>
+              {item.status === 'unassigned' && (
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() => caseStates.assign(item.case_id), `${item.case_id} is now in review with you.`)
+                  }
+                >
+                  {busy ? 'Assigning…' : 'Assign to me'}
+                </button>
+              )}
+            </>
+          )}
+        </div>
       )}
-      {mine && (
-        <button type="button" className="button small ghost" disabled={busy} onClick={() => void run(() => caseStates.release(item.case_id), `${item.case_id} is back in the queue.`)}>
-          Return to queue
-        </button>
-      )}
-    </div>
+    </section>
   );
 }
 
-function OutcomeForm({ item, caseStates, user, onDone }: { item: QueueCase; caseStates: CaseStates; user: string | null; onDone: () => void }) {
+function OutcomeForm({
+  item,
+  caseStates,
+  user,
+  onDone,
+  formRef,
+}: {
+  item: QueueCase;
+  caseStates: CaseStates;
+  user: string | null;
+  onDone: () => void;
+  formRef: React.RefObject<HTMLFormElement | null>;
+}) {
   const toast = useToast();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [reason, setReason] = useState('');
@@ -335,11 +432,14 @@ function OutcomeForm({ item, caseStates, user, onDone }: { item: QueueCase; case
   const [saved, setSaved] = useState<Outcome | null>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const reasonRef = useRef<HTMLSelectElement>(null);
+  // Set synchronously, so a second click or Enter before the re-render cannot post a second outcome.
+  const inFlight = useRef(false);
   const heldByOther = item.status === 'review' && item.assignee !== user;
   const disabled = !caseStates.enabled || heldByOther || saving || saved != null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlight.current) return;
     const next: typeof errors = {};
     if (!outcome) next.outcome = 'Choose whether to clear the indicator or escalate the case.';
     if (outcome && !reason) next.reason = 'Choose the reason for this outcome.';
@@ -348,27 +448,41 @@ function OutcomeForm({ item, caseStates, user, onDone }: { item: QueueCase; case
     if (next.notes) notesRef.current?.focus();
     else if (next.reason) reasonRef.current?.focus();
     if (Object.keys(next).length || !outcome) return;
+    inFlight.current = true;
     setSaving(true);
     try {
       await caseStates.recordOutcome(item.case_id, { outcome, reasonCode: reason, notes: notes.trim() });
       setSaved(outcome);
-      toast(outcome === 'escalated' ? `${item.case_id} escalated for assessment.` : `Indicator cleared on ${item.case_id}.`);
+      toast(
+        outcome === 'escalated' ? `${item.case_id} escalated for assessment.` : `Indicator cleared on ${item.case_id}.`
+      );
       window.setTimeout(onDone, 600);
     } catch (error) {
       setErrors({ form: error instanceof Error ? error.message : 'The outcome could not be recorded. Try again.' });
       caseStates.refresh();
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   };
 
   return (
-    <form className="outcome" onSubmit={(e) => void submit(e)} noValidate aria-labelledby="outcome-h">
+    <form ref={formRef} className="outcome" onSubmit={(e) => void submit(e)} noValidate aria-labelledby="outcome-h">
       <h3 id="outcome-h">Record investigation outcome</h3>
+      <p className="outcome-lead">
+        Final once recorded: the case closes and the decision cannot be changed. Decisions feed precision monitoring.
+        Recording on an unassigned case also assigns it to you.
+      </p>
       {!caseStates.enabled && (
-        <div className="notice">Outcome capture is not connected in this environment. The case can be reviewed but not decided.</div>
+        <div className="notice">
+          Outcome capture is not connected in this environment. The case can be reviewed but not decided.
+        </div>
       )}
-      {heldByOther && <div className="notice">This case is in review with {personName(item.assignee)}. Only they can record its outcome.</div>}
+      {heldByOther && (
+        <div className="notice">
+          This case is in review with {personName(item.assignee)}. Only they can record its outcome.
+        </div>
+      )}
       <fieldset style={{ border: 0, margin: 0, padding: 0 }} disabled={disabled}>
         <legend className="sr-only">Outcome</legend>
         <div className="choice-row">
@@ -394,7 +508,11 @@ function OutcomeForm({ item, caseStates, user, onDone }: { item: QueueCase; case
             </label>
           ))}
         </div>
-        {errors.outcome && <p className="field-error" style={{ marginTop: 6 }}>{errors.outcome}</p>}
+        {errors.outcome && (
+          <p className="field-error" style={{ marginTop: 6 }}>
+            {errors.outcome}
+          </p>
+        )}
       </fieldset>
       <div className="field">
         <label htmlFor="reason">Reason</label>
@@ -412,9 +530,18 @@ function OutcomeForm({ item, caseStates, user, onDone }: { item: QueueCase; case
           }}
         >
           <option value="">{outcome ? 'Choose a reason' : 'Choose an outcome first'}</option>
-          {outcome && REASONS[outcome].map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
+          {outcome &&
+            REASONS[outcome].map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.label}
+              </option>
+            ))}
         </select>
-        {errors.reason && <p className="field-error" id="reason-error">{errors.reason}</p>}
+        {errors.reason && (
+          <p className="field-error" id="reason-error">
+            {errors.reason}
+          </p>
+        )}
       </div>
       <div className="field">
         <label htmlFor="caseNotes">Investigator notes</label>
@@ -431,11 +558,14 @@ function OutcomeForm({ item, caseStates, user, onDone }: { item: QueueCase; case
           aria-describedby="notes-hint"
           onChange={(e) => {
             setNotes(e.target.value);
-            if (errors.notes && e.target.value.trim().length >= NOTES_MIN) setErrors((er) => ({ ...er, notes: undefined }));
+            if (errors.notes && e.target.value.trim().length >= NOTES_MIN)
+              setErrors((er) => ({ ...er, notes: undefined }));
           }}
         />
         <div className="field-hint" id="notes-hint">
-          <span className={errors.notes ? 'field-error' : undefined}>{errors.notes ?? 'Required. Recorded against your name with the score shown here.'}</span>
+          <span className={errors.notes ? 'field-error' : undefined}>
+            {errors.notes ?? 'Required. Recorded against your name with the score shown here.'}
+          </span>
           <span className="mono">
             {notes.length}/{NOTES_MAX}
           </span>
@@ -447,8 +577,18 @@ function OutcomeForm({ item, caseStates, user, onDone }: { item: QueueCase; case
         </div>
       )}
       <div className="outcome-actions">
-        <button type="submit" className="button primary" disabled={disabled}>
-          {saved === 'escalated' ? 'Escalation recorded' : saved === 'cleared' ? 'Indicator cleared' : saving ? 'Recording…' : outcome === 'cleared' ? 'Clear indicator' : outcome === 'escalated' ? 'Escalate for assessment' : 'Record outcome'}
+        <button type="submit" className={`button${item.status === 'review' ? ' primary' : ''}`} disabled={disabled}>
+          {saved === 'escalated'
+            ? 'Escalation recorded'
+            : saved === 'cleared'
+              ? 'Indicator cleared'
+              : saving
+                ? 'Recording…'
+                : outcome === 'cleared'
+                  ? 'Clear indicator'
+                  : outcome === 'escalated'
+                    ? 'Escalate for assessment'
+                    : 'Record outcome'}
         </button>
       </div>
     </form>

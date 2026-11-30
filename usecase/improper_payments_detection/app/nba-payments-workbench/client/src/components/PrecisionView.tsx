@@ -59,7 +59,11 @@ function useLiveSummary(version: number) {
         return (await r.json()) as LiveSummary;
       })
       .then((data) => !cancelled && setState({ data, error: null }))
-      .catch((e: unknown) => !cancelled && setState({ data: null, error: e instanceof Error ? e.message : 'Recorded outcomes could not be loaded' }));
+      .catch(
+        (e: unknown) =>
+          !cancelled &&
+          setState({ data: null, error: e instanceof Error ? e.message : 'Recorded outcomes could not be loaded' })
+      );
     return () => {
       cancelled = true;
     };
@@ -78,7 +82,15 @@ const METRIC_LABEL: Record<string, string> = {
   holdout_improper: 'Improper payments in the holdout',
 };
 const COUNT_METRICS = new Set(['payments_scored', 'holdout_improper']);
-const METRIC_ORDER = ['precision_at_50', 'precision_at_100', 'precision_at_threshold', 'recall_at_threshold', 'pr_auc', 'holdout_improper', 'payments_scored'];
+const METRIC_ORDER = [
+  'precision_at_50',
+  'precision_at_100',
+  'precision_at_threshold',
+  'recall_at_threshold',
+  'pr_auc',
+  'holdout_improper',
+  'payments_scored',
+];
 
 export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates; pipeline: PipelineSummary | null }) {
   const base = useBaseParams();
@@ -100,7 +112,14 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
   }, [evalRows, historyRows]);
 
   const { bySignal, byBand, totals } = useMemo(() => {
-    const tally = (map: Map<string, Tally>, key: string, label: string, outcome: string, n: number, isLive: boolean) => {
+    const tally = (
+      map: Map<string, Tally>,
+      key: string,
+      label: string,
+      outcome: string,
+      n: number,
+      isLive: boolean
+    ) => {
       const t = map.get(key) ?? { key, label, escalated: 0, cleared: 0, live: 0, truth: null };
       if (outcome === 'escalated') t.escalated += n;
       else if (outcome === 'cleared') t.cleared += n;
@@ -123,7 +142,8 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
     }
     const all = [...s.values()];
     const sum = (k: 'escalated' | 'cleared' | 'live') => all.reduce((n, t) => n + t[k], 0);
-    const order = (a: Tally, b: Tally) => b.escalated + b.cleared - (a.escalated + a.cleared) || a.label.localeCompare(b.label);
+    const order = (a: Tally, b: Tally) =>
+      b.escalated + b.cleared - (a.escalated + a.cleared) || a.label.localeCompare(b.label);
     return {
       bySignal: all.sort(order),
       byBand: [...b.values()].sort((x, y) => x.key.localeCompare(y.key)),
@@ -133,7 +153,6 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
 
   const decided = totals.escalated + totals.cleared;
   const p = precision(totals.escalated, totals.cleared);
-  const p100 = modelRows.find((m) => m.metric === 'precision_at_100')?.value ?? null;
   const loading = history.loading && !history.data;
 
   return (
@@ -142,7 +161,8 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
         <div>
           <h1 id="page-title">Precision monitoring</h1>
           <p className="lede">
-            How many flags held up once investigated. Measured from recorded outcomes, not from how many cases the model raised.
+            How many flags held up once investigated. Measured from recorded outcomes, not from how many cases the model
+            raised.
           </p>
         </div>
         <div className="status-note">
@@ -152,16 +172,27 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
         </div>
       </section>
 
-      <section className="summary-grid" aria-label="Precision summary">
-        <Metric label="Outcomes recorded" value={loading ? null : int(decided)} foot={`${int(totals.live)} in this workbench · ${int(decided - totals.live)} seeded history`} />
-        <Metric label="Held up at triage" value={loading ? null : pct(p)} foot="Escalated for assessment" />
-        <Metric label="Cleared after review" value={loading ? null : pct(p == null ? null : 1 - p)} foot="Indicator did not hold up" />
-        <Metric label="Model precision, top 100" value={modelEval.loading && !modelEval.data ? null : pct(p100)} foot="Against seeded ground truth" />
+      <section className="summary-grid three" aria-label="Precision summary">
+        <Metric
+          label="Precision, from outcomes"
+          value={loading ? null : pct(p)}
+          foot="Escalated ÷ all recorded outcomes. Synthetic data, not a real-world rate."
+        />
+        <Metric
+          label="Outcomes recorded"
+          value={loading ? null : int(decided)}
+          foot={`${int(totals.live)} in this workbench · ${int(decided - totals.live)} seeded history`}
+        />
+        <Metric
+          label="Cleared after review"
+          value={loading ? null : pct(p == null ? null : 1 - p)}
+          foot="Indicator did not hold up"
+        />
       </section>
 
       {history.error && !history.data && (
         <div style={{ marginBottom: 16 }}>
-          <ErrorNotice title="Outcome history could not be loaded" message={history.error} onRetry={() => window.location.reload()} />
+          <ErrorNotice title="Outcome history could not be loaded" message={history.error} onRetry={history.retry} />
         </div>
       )}
 
@@ -208,14 +239,20 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
                 <ErrorNotice title="Model evaluation could not be loaded" message={modelEval.error} />
               ) : (
                 <dl className="eval-list">
-                  {[...modelRows].sort((a, b) => METRIC_ORDER.indexOf(a.metric) - METRIC_ORDER.indexOf(b.metric)).map((m) => (
-                    <div key={m.metric}>
-                      <dt>{METRIC_LABEL[m.metric] ?? m.metric.replace(/_/g, ' ')}</dt>
-                      <dd>{COUNT_METRICS.has(m.metric) ? int(m.value) : pct(m.value)}</dd>
-                    </div>
-                  ))}
+                  {[...modelRows]
+                    .sort((a, b) => METRIC_ORDER.indexOf(a.metric) - METRIC_ORDER.indexOf(b.metric))
+                    .map((m) => (
+                      <div key={m.metric}>
+                        <dt>{METRIC_LABEL[m.metric] ?? m.metric.replace(/_/g, ' ')}</dt>
+                        <dd>{COUNT_METRICS.has(m.metric) ? int(m.value) : pct(m.value)}</dd>
+                      </div>
+                    ))}
                 </dl>
               )}
+              <p className="muted xs eval-caveat">
+                Measured on the synthetic holdout against seeded ground truth. These describe the model, not
+                investigator decisions or real payments.
+              </p>
             </div>
           </section>
         </div>
@@ -239,12 +276,18 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
         ) : !live.data.enabled ? (
           <div className="empty">
             <strong>Outcome capture is not connected</strong>
-            <p>Connect the Lakebase case store to record outcomes from the review queue. Until then, precision comes from the seeded history only.</p>
+            <p>
+              Connect the Lakebase case store to record outcomes from the review queue. Until then, precision comes from
+              the seeded history only.
+            </p>
           </div>
         ) : live.data.recent.length === 0 ? (
           <div className="empty">
             <strong>No outcomes recorded yet</strong>
-            <p>Open a case in the review queue and clear or escalate it. The decision appears here straight away and counts towards the figures above.</p>
+            <p>
+              Open a case in the review queue and clear or escalate it. The decision appears here straight away and
+              counts towards the figures above.
+            </p>
           </div>
         ) : (
           <div className="table-wrap">
@@ -267,7 +310,9 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
                       <a href={`?case=${r.case_id}&tab=closed`}>{r.case_id}</a>
                     </td>
                     <td>
-                      <span className={`outcome-tag ${r.outcome}`}>{r.outcome === 'escalated' ? 'Escalated' : 'Cleared'}</span>
+                      <span className={`outcome-tag ${r.outcome}`}>
+                        {r.outcome === 'escalated' ? 'Escalated' : 'Cleared'}
+                      </span>
                     </td>
                     <td>{reasonLabel(r.reason_code)}</td>
                     <td>{labels.get(r.primary_signal) ?? r.primary_signal}</td>
@@ -282,8 +327,8 @@ export function PrecisionView({ caseStates, pipeline }: { caseStates: CaseStates
         )}
         <div className="table-foot">
           <span>
-            Seeded history covers {plural(decided - totals.live, 'synthetic decision')} made before this queue. Ground-truth precision is known only
-            because the data is synthetic.
+            Seeded history covers {plural(decided - totals.live, 'synthetic decision')} made before this queue.
+            Ground-truth precision is known only because the data is synthetic.
           </span>
         </div>
       </section>
@@ -310,7 +355,7 @@ function Legend() {
       </span>
       <span>
         <span className="key-tick" aria-hidden="true" />
-        Model precision against ground truth
+        Model precision against synthetic ground truth
       </span>
     </div>
   );
@@ -325,7 +370,7 @@ function Meters({ rows, withTruth = false }: { rows: Tally[]; withTruth?: boolea
         const n = r.escalated + r.cleared;
         const share = precision(r.escalated, r.cleared);
         const tip = `${int(r.escalated)} escalated · ${int(r.cleared)} cleared${r.live ? ` · ${int(r.live)} recorded here` : ''}${
-          withTruth && r.truth != null ? ` · model ${pct(r.truth)} on ground truth` : ''
+          withTruth && r.truth != null ? ` · model ${pct(r.truth)} on synthetic ground truth` : ''
         }`;
         return (
           <li

@@ -950,6 +950,76 @@ dialog.drawer.closing::backdrop {
   color: var(--fg-muted);
   white-space: pre-wrap;
 }
+/* Decision strip: pinned to the bottom of the drawer so score, signal and the action stay in reach. */
+.decision-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--line);
+  background: color-mix(in oklab, var(--surface), transparent 3%);
+  backdrop-filter: blur(10px);
+}
+.decision-bar-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+.decision-signal {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.decision-bar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.outcome-lead {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+/* Sections reached from the decision strip clear the sticky drawer head. */
+.outcome,
+.decision-anchor {
+  scroll-margin-top: 112px;
+}
+.sort-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) 0;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.th-tag {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--fg);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  vertical-align: 1px;
+}
+.eval-caveat {
+  margin: var(--space-4) 0 0;
+}
+.summary-grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .holder {
   display: flex;
   align-items: center;
@@ -1437,5 +1507,23 @@ dialog.drawer.closing::backdrop {
   dialog.drawer::backdrop {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 680px) {
+  .decision-bar {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+  .decision-bar-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: stretch;
+  }
+  .decision-bar-actions .button {
+    flex: 1 1 auto;
+  }
+  .summary-grid.three {
+    grid-template-columns: 1fr;
   }
 }

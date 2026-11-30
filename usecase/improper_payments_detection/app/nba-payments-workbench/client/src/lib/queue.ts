@@ -78,12 +78,16 @@ export function inTab(c: QueueCase, tab: QueueTab, user: string | null): boolean
 
 export function tabCounts(cases: readonly QueueCase[], user: string | null): Record<QueueTab, number> {
   const tabs: QueueTab[] = ['all', 'unassigned', 'review', 'mine', 'closed'];
-  return Object.fromEntries(tabs.map((t) => [t, cases.filter((c) => inTab(c, t, user)).length])) as Record<QueueTab, number>;
+  return Object.fromEntries(tabs.map((t) => [t, cases.filter((c) => inTab(c, t, user)).length])) as Record<
+    QueueTab,
+    number
+  >;
 }
 
 function matches(c: QueueCase, term: string) {
   if (!term) return true;
-  const haystack = `${c.case_id} ${c.entity_label} ${c.entity_sub} ${c.primary_signal_label} ${c.program_label}`.toLowerCase();
+  const haystack =
+    `${c.case_id} ${c.entity_label} ${c.entity_sub} ${c.primary_signal_label} ${c.program_label}`.toLowerCase();
   return term
     .toLowerCase()
     .split(/\s+/)
@@ -97,14 +101,19 @@ const COMPARE: Record<SortKey, (a: QueueCase, b: QueueCase) => number> = {
   age: (a, b) => b.age_days - a.age_days || b.risk_score - a.risk_score,
 };
 
-export function applyFilters(cases: readonly QueueCase[], tab: QueueTab, filters: Filters, user: string | null): QueueCase[] {
+export function applyFilters(
+  cases: readonly QueueCase[],
+  tab: QueueTab,
+  filters: Filters,
+  user: string | null
+): QueueCase[] {
   return cases
     .filter(
       (c) =>
         inTab(c, tab, user) &&
         (filters.band === 'all' || c.risk_band === filters.band) &&
         (filters.program === 'all' || c.program === filters.program) &&
-        matches(c, filters.term.trim()),
+        matches(c, filters.term.trim())
     )
     .sort((a, b) => COMPARE[filters.sort](a, b) || a.case_id.localeCompare(b.case_id));
 }
@@ -122,4 +131,16 @@ export function summarise(cases: readonly QueueCase[]) {
 
 export function filtersActive(f: Filters) {
   return f.term.trim() !== '' || f.band !== 'all' || f.program !== 'all' || f.sort !== 'risk';
+}
+
+/** What the active sort order means, for the line above the queue table. */
+export function sortNote(sort: SortKey): string {
+  switch (sort) {
+    case 'risk':
+      return 'Ranked by risk score, highest first. Equal scores are ordered by payment value, then case reference.';
+    case 'value':
+      return 'Ranked by payment value, largest first. Equal values are ordered by risk score, then case reference.';
+    case 'age':
+      return 'Ranked by days in queue, oldest first. Equal ages are ordered by risk score, then case reference.';
+  }
 }

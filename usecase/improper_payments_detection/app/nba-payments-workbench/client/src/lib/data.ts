@@ -1,6 +1,6 @@
 import { sql } from '@databricks/appkit-ui/js';
 import { useAnalyticsQuery } from '@databricks/appkit-ui/react';
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 export interface Session {
   email: string | null;
@@ -12,11 +12,16 @@ export interface Session {
 
 export type SessionState =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; retry: () => void }
   | { status: 'ready'; session: Session };
 
 export function useSession(): SessionState {
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<SessionState>({ status: 'loading' });
+  const retry = useCallback(() => {
+    setState({ status: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     fetch('/api/session')
@@ -28,12 +33,16 @@ export function useSession(): SessionState {
       .catch(
         (error: unknown) =>
           !cancelled &&
-          setState({ status: 'error', message: error instanceof Error ? error.message : 'Session lookup failed' })
+          setState({
+            status: 'error',
+            message: error instanceof Error ? error.message : 'Session lookup failed',
+            retry,
+          })
       );
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt, retry]);
   return state;
 }
 
@@ -123,15 +132,35 @@ export function normalizeRow(row: Record<string, unknown>): Record<string, unkno
 
 type QueryArgs = Parameters<typeof useAnalyticsQuery>;
 
-/** useAnalyticsQuery for JSON results, with rows normalised (see normalizeRow). */
+/**
+ * useAnalyticsQuery for JSON results, with rows normalised (see normalizeRow).
+ *
+ * `retry` re-runs the query in place without reloading the page. The shared request store only
+ * starts a request for a key it has not already run, so the subscription is paused for one
+ * macrotask (which lets the store drop the failed entry) and then resumed with the same parameters.
+ */
 export function useRows(key: QueryArgs[0], parameters: QueryArgs[1], options?: { autoStart?: boolean }) {
-  const result = useAnalyticsQuery(key, parameters, options);
+  const [paused, setPaused] = useState(false);
+  const autoStart = !paused && (options?.autoStart ?? true);
+  const result = useAnalyticsQuery(key, paused ? null : parameters, { autoStart });
+  useEffect(() => {
+    if (!paused) return undefined;
+    const timer = window.setTimeout(() => setPaused(false), 0);
+    return () => window.clearTimeout(timer);
+  }, [paused]);
   const raw = result.data;
   const data = useMemo<unknown[] | null>(
     () => (Array.isArray(raw) ? (raw as Record<string, unknown>[]).map(normalizeRow) : null),
     [raw]
   );
-  return { ...result, data };
+  const retry = useCallback(() => setPaused(true), []);
+  return {
+    ...result,
+    data,
+    loading: paused || result.loading,
+    error: paused ? null : result.error,
+    retry,
+  };
 }
 
 export { sql, useAnalyticsQuery };

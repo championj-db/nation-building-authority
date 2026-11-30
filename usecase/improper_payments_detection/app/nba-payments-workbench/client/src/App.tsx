@@ -36,7 +36,7 @@ export default function App() {
   if (session.status === 'error') {
     return (
       <div className="boot">
-        <ErrorNotice title="The workbench could not start" message={session.message} onRetry={() => window.location.reload()} />
+        <ErrorNotice title="The workbench could not start" message={session.message} onRetry={session.retry} />
       </div>
     );
   }
@@ -57,7 +57,7 @@ function ScopeProvider({ session, children }: { session: Session; children: Reac
       user: session.email ?? session.preferred,
       outcomesEnabled: session.outcomesEnabled,
     }),
-    [session],
+    [session]
   );
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
 }
@@ -121,12 +121,20 @@ function Workbench() {
   }, []);
 
   useEffect(() => {
-    document.title = route.view === 'precision' ? 'Precision monitoring · Improper Payments Workbench' : 'Payment review queue · Improper Payments Workbench';
+    document.title =
+      route.view === 'precision'
+        ? 'Precision monitoring · Improper Payments Workbench'
+        : 'Payment review queue · Improper Payments Workbench';
   }, [route.view]);
 
   return (
     <div className="shell">
-      <TopBar view={route.view} onView={(view) => navigate({ view, caseId: null }, true)} dark={dark} onTheme={toggleTheme} />
+      <TopBar
+        view={route.view}
+        onView={(view) => navigate({ view, caseId: null }, true)}
+        dark={dark}
+        onTheme={toggleTheme}
+      />
       {route.view === 'queue' ? (
         <QueueView
           tab={route.tab}
@@ -144,7 +152,17 @@ function Workbench() {
   );
 }
 
-function TopBar({ view, onView, dark, onTheme }: { view: View; onView: (v: View) => void; dark: boolean; onTheme: () => void }) {
+function TopBar({
+  view,
+  onView,
+  dark,
+  onTheme,
+}: {
+  view: View;
+  onView: (v: View) => void;
+  dark: boolean;
+  onTheme: () => void;
+}) {
   const { user } = useScope();
   const link = (target: View, label: string) => (
     <a
