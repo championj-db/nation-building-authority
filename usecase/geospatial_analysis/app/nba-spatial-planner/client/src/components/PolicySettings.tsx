@@ -16,19 +16,33 @@ interface Props {
   catalog: CatalogRow[];
   minCount: number;
   running: boolean;
+  /** Results for the applied settings are still loading. */
+  updating: boolean;
   onChange: (patch: Partial<AnalysisSettings>) => void;
   onRun: () => void;
   onDiscard: () => void;
 }
 
-export function PolicySettings({ draft, applied, catalog, minCount, running, onChange, onRun, onDiscard }: Props) {
+export function PolicySettings({
+  draft,
+  applied,
+  catalog,
+  minCount,
+  running,
+  updating,
+  onChange,
+  onRun,
+  onDiscard,
+}: Props) {
   const dirty = !samePolicy(draft, applied);
   const service = catalog.find((c) => c.service_type === draft.service);
   return (
     <aside className="panel" aria-labelledby="settings-title">
       <div className="panel-head">
         <h2 id="settings-title">Policy settings</h2>
-        <span className={`tag${dirty ? '' : ' neutral'}`}>{dirty ? 'Draft' : 'Applied'}</span>
+        <span className={`tag${dirty ? '' : ' neutral'}`} aria-live="polite">
+          {dirty ? 'Draft' : updating ? 'Updating' : 'Applied'}
+        </span>
       </div>
       <form
         className="panel-body"

@@ -49,7 +49,7 @@ export function AssuranceView({ settings, minCount, briefs, onPrepare, onView }:
             <span className="tag">Required</span>
           </div>
           <div className="panel-body">
-            <p style={{ maxWidth: '65ch', color: 'var(--fg-muted)' }}>
+            <p style={{ maxWidth: '50ch', color: 'var(--fg-muted)' }}>
               Precise location can identify a person even when other fields are masked. This workspace keeps household
               locations out of the interface and presents spatial aggregates for policy review.
             </p>

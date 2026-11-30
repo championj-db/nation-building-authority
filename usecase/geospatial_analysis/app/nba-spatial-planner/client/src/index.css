@@ -93,6 +93,13 @@
 * {
   box-sizing: border-box;
 }
+p,
+li,
+dd,
+small,
+.metric-note {
+  text-wrap: pretty;
+}
 html {
   min-width: 320px;
 }
@@ -124,7 +131,8 @@ textarea {
 }
 html {
   scrollbar-color: color-mix(in oklab, var(--fg), transparent 70%) transparent;
-  accent-color: var(--lava);
+  /* choice controls (checkbox, radio, slider) are not actions: keep them ink, leave red to CTAs */
+  accent-color: var(--fg);
 }
 a {
   text-underline-offset: 0.2em;
@@ -269,8 +277,8 @@ a {
   background: transparent;
 }
 .banner {
-  margin-top: var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-4);
   display: flex;
   justify-content: space-between;
   gap: var(--space-4);
@@ -280,27 +288,23 @@ a {
   font-size: var(--text-sm);
 }
 .banner strong {
-  color: var(--alert);
+  color: var(--fg);
+  font-weight: 650;
 }
 .banner.warn {
   border-color: color-mix(in oklab, var(--caution), transparent 30%);
   background: color-mix(in oklab, var(--caution), var(--surface) 86%);
 }
 .workspace-head {
-  padding: var(--space-8) 0 var(--space-6);
+  padding: var(--space-4) 0 var(--space-3);
   display: flex;
   justify-content: space-between;
   align-items: end;
   gap: var(--space-6);
 }
 .workspace-head h1 {
-  font-size: clamp(2rem, 4vw, var(--text-4xl));
-  max-width: 14ch;
-}
-.workspace-head p {
-  color: var(--fg-muted);
-  max-width: 60ch;
-  margin-top: var(--space-3);
+  font-size: var(--text-xl);
+  font-weight: 650;
 }
 .status {
   display: inline-flex;
@@ -416,7 +420,7 @@ textarea {
   line-height: var(--leading-body);
 }
 input[type='range'] {
-  accent-color: var(--lava);
+  accent-color: var(--fg);
 }
 .range-line {
   display: flex;
@@ -439,7 +443,7 @@ input[type='range'] {
   width: 18px;
   height: 18px;
   margin-top: 3px;
-  accent-color: var(--lava);
+  accent-color: var(--fg);
   flex: none;
 }
 .check small {
@@ -529,7 +533,9 @@ input[type='range'] {
   background: var(--class-near);
 }
 .swatch.beyond {
-  background: var(--class-beyond);
+  background:
+    radial-gradient(circle, var(--surface) 1.5px, transparent 2px) 0 0 / 6px 6px,
+    var(--class-beyond);
 }
 .swatch.none {
   background: var(--class-none);
@@ -805,6 +811,7 @@ tbody tr:hover {
   pointer-events: none;
 }
 .map-overlay > div {
+  max-width: min(420px, calc(100% - 32px));
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -812,6 +819,23 @@ tbody tr:hover {
   box-shadow: var(--elev-raised);
   font-size: var(--text-sm);
   pointer-events: auto;
+}
+.map-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+.map-details summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.map-details code {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .spinner {
   width: 14px;
@@ -1264,7 +1288,7 @@ dialog.dialog::backdrop {
   font-weight: 600;
 }
 .radio-row input {
-  accent-color: var(--lava);
+  accent-color: var(--fg);
 }
 .history {
   list-style: none;
