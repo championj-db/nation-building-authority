@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { sql } from '@databricks/appkit-ui/js';
 import { useQuery } from './lib/query';
@@ -16,7 +16,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { LoadingCards } from './components/common';
+import { LoadingCards, ScenarioFallbackNotice } from './components/common';
 import { DrillDrawer } from './components/DrillDrawer';
 import { GeniePanel } from './components/GeniePanel';
 import { TERMINAL } from './lib/api';
@@ -27,7 +27,7 @@ import { BriefingPage } from './pages/BriefingPage';
 import { CapacityPage } from './pages/CapacityPage';
 import { CyclePage } from './pages/CyclePage';
 import { OverviewPage } from './pages/OverviewPage';
-import { ScenariosPage, type ScenarioRow } from './pages/ScenariosPage';
+import { ScenariosPage } from './pages/ScenariosPage';
 import { VariancePage } from './pages/VariancePage';
 
 export type PageId = 'overview' | 'scenarios' | 'capacity' | 'variance' | 'cycle' | 'assurance' | 'briefing';
@@ -51,7 +51,10 @@ export default function App() {
 }
 
 function Shell() {
-  const { identity, scenarioId, setScenarioId, dataVersion, role, setRole, runs, toasts } = useAppState();
+  const {
+    identity, scenarioId, setScenarioId, viewScenarioName, pendingScenarioName, scenarios, scenariosLoading, scenariosError, scenarioOptions,
+    dataVersion, role, setRole, runs, toasts,
+  } = useAppState();
   const [page, setPage] = useState<PageId>(() => {
     const fromHash = window.location.hash.slice(1) as PageId;
     return NAV_ITEMS.some((item) => item.id === fromHash) ? fromHash : 'overview';
@@ -66,19 +69,8 @@ function Shell() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const scenarioQuery = useQuery('scenario_summary', { data_version: sql.string(dataVersion) });
   const actuals = useQuery('overview_summary', { scenario_id: sql.string('BASE'), sector: sql.string('ALL'), data_version: sql.string(dataVersion) });
-  const scenarios = (scenarioQuery.data ?? []) as unknown as ScenarioRow[];
-  const computed = useMemo(
-    () => scenarios.filter((s) => s.computed_version !== null && s.computed_version !== undefined).map((s) => ({ id: s.scenario_id, name: s.scenario_name })),
-    [scenarios],
-  );
-  const scenarioName = scenarios.find((s) => s.scenario_id === scenarioId)?.scenario_name ?? 'Working baseline';
-  // A scenario saved moments ago has no results until its forecast run completes; outside Scenario
-  // studio, fall back to the Working baseline rather than show empty figures.
-  useEffect(() => {
-    if (page !== 'scenarios' && computed.length > 0 && !computed.some((s) => s.id === scenarioId)) setScenarioId('BASE');
-  }, [page, computed, scenarioId, setScenarioId]);
+  const asOfRow = actuals.data?.[0];
   const activeRuns = runs.filter((r) => !r.status || !TERMINAL.includes(r.status.life_cycle_state ?? ''));
 
   const navigate = (next: PageId) => {
@@ -92,7 +84,7 @@ function Shell() {
     <>
       <label className="sr-only" htmlFor="page-scenario">Scenario</label>
       <select id="page-scenario" className="select" value={scenarioId} onChange={(e) => setScenarioId(e.target.value)}>
-        {(computed.length ? computed : [{ id: 'BASE', name: 'Working baseline' }]).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        {scenarioOptions.map((s) => <option key={s.id} value={s.id} disabled={!s.computed}>{s.name}</option>)}
       </select>
     </>
   );
@@ -127,7 +119,7 @@ function Shell() {
         <header className="topbar">
           <div className="actions topbar-context">
             <button className="button icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={19} /></button>
-            <span className="crumb">FY27–31 portfolio / <strong>{scenarioName}</strong></span>
+            <span className="crumb">FY27–31 portfolio / <strong>{viewScenarioName}</strong></span>
           </div>
           <div className="actions">
             {activeRuns.length > 0 ? (
@@ -142,23 +134,26 @@ function Shell() {
               <option value="Portfolio office">Acting as Portfolio office</option>
               <option value="Program office">Acting as Program office</option>
             </select>
+            <button className="button ask-button" aria-label="Ask portfolio data" aria-expanded={assistantOpen} onClick={() => setAssistantOpen(true)}><Bot size={16} /><span className="ask-label">Ask portfolio data</span></button>
             <button className="button desktop-action" onClick={() => navigate('briefing')}><FileText size={16} /> Briefing</button>
             <div className="avatar" title={identity?.email ? `Signed in as ${identity.email}` : 'Signed in'}>{initials(identity?.email)}</div>
           </div>
         </header>
 
         <div className="content">
-          {page === 'overview' && <OverviewPage scenarios={computed} onNavigate={navigate} />}
-          {page === 'scenarios' && <ScenariosPage scenarios={scenarios} loading={scenarioQuery.loading} error={scenarioQuery.error} />}
-          {page === 'capacity' && <CapacityPage scenarioName={scenarioName} scenarioSelect={scenarioSelect} />}
+          {pendingScenarioName && (page === 'overview' || page === 'capacity') && (
+            <ScenarioFallbackNotice name={pendingScenarioName} onOpenStudio={() => navigate('scenarios')} />
+          )}
+          {page === 'overview' && <OverviewPage onNavigate={navigate} />}
+          {page === 'scenarios' && <ScenariosPage scenarios={scenarios} loading={scenariosLoading} error={scenariosError} />}
+          {page === 'capacity' && <CapacityPage scenarioName={viewScenarioName} scenarioSelect={scenarioSelect} />}
           {page === 'variance' && <VariancePage onReviewAssumptions={() => navigate('assurance')} />}
-          {page === 'cycle' && (actuals.data?.[0]?.actuals_through ? <CyclePage actualsThrough={actuals.data[0].actuals_through} /> : <LoadingCards count={5} />)}
+          {page === 'cycle' && (asOfRow?.actuals_through ? <CyclePage actualsThrough={asOfRow.actuals_through} /> : <LoadingCards count={5} />)}
           {page === 'assurance' && <AssurancePage />}
           {page === 'briefing' && <BriefingPage scenarios={scenarios} />}
         </div>
       </main>
 
-      <button className="assistant-launcher" onClick={() => setAssistantOpen(true)} aria-expanded={assistantOpen}><Bot size={17} /> Ask portfolio data</button>
       <GeniePanel open={assistantOpen} page={page} email={identity?.email} onClose={() => setAssistantOpen(false)} />
       <DrillDrawer />
       <div className="toasts" aria-live="polite">

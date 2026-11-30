@@ -4,9 +4,9 @@ import { sql } from '@databricks/appkit-ui/js';
 import { useQuery } from '../lib/query';
 import { Loader2, MessageSquarePlus, Sparkles } from 'lucide-react';
 import { Waterfall } from '../components/charts';
-import { Empty, KpiCard, ListSkeleton, LoadingCards, Modal, QueryError, Segmented, StatusBadge } from '../components/common';
+import { AsAt, Empty, KpiCard, ListSkeleton, LoadingCards, Modal, QueryError, Segmented, StatusBadge } from '../components/common';
 import { postJson } from '../lib/api';
-import { bn, date, dateTime, money, num, personName, tone } from '../lib/format';
+import { bn, dateTime, money, num, personName, tone } from '../lib/format';
 import { useAppState } from '../lib/state';
 import { SECTORS } from './OverviewPage';
 
@@ -42,7 +42,7 @@ export function VariancePage({ onReviewAssumptions }: { onReviewAssumptions: () 
           <h1 id="variance-title">Why the forecast moved</h1>
           <p className="subtitle">Forecast against endorsed plan, broken into recorded drivers. Anything no recorded driver explains lands in Unexplained and needs an owner's attribution.</p>
         </div>
-        <div className="freshness"><strong>Actuals through {date(row?.actuals_through)}</strong>Closed months only · synthetic ledger</div>
+        <div className="freshness"><AsAt asOf={row?.as_of_date} actualsThrough={row?.actuals_through} /><br />Closed months only · synthetic ledger</div>
       </div>
       <div className="filters">
         <Segmented label="Period" value={period} onChange={setPeriod} options={[['YTD', 'Year to date'], ['CURRENT_FY', row?.current_fy_label ? `${row.current_fy_label} full year` : 'Current FY'], ['HORIZON', 'FY27–31 horizon']]} />
@@ -54,8 +54,8 @@ export function VariancePage({ onReviewAssumptions }: { onReviewAssumptions: () 
       {summary.error && <QueryError message={`Variance summary could not load: ${summary.error}`} />}
       {row && (
         <div className="grid kpis">
-          <KpiCard label="YTD actual" value={bn(row.ytd_actual_aud_m)} detail={<>vs {bn(row.ytd_plan_aud_m)} plan · <span className={`delta ${tone(num(row.ytd_actual_aud_m) - num(row.ytd_plan_aud_m))}`}>{bn(num(row.ytd_actual_aud_m) - num(row.ytd_plan_aud_m), true)}</span></>} />
-          <KpiCard label={`${row.current_fy_label} forecast`} value={bn(row.current_fy_forecast_aud_m)} detail={<>vs {bn(row.current_fy_plan_aud_m)} plan · <span className={`delta ${tone(num(row.current_fy_forecast_aud_m) - num(row.current_fy_plan_aud_m))}`}>{bn(num(row.current_fy_forecast_aud_m) - num(row.current_fy_plan_aud_m), true)}</span></>} />
+          <KpiCard label="YTD actual" value={bn(row.ytd_actual_aud_m)} detail={<>vs {bn(row.ytd_plan_aud_m)} plan · <span className={`delta ${tone(num(row.ytd_actual_aud_m) - num(row.ytd_plan_aud_m), false, 'bn')}`}>{bn(num(row.ytd_actual_aud_m) - num(row.ytd_plan_aud_m), true)}</span></>} />
+          <KpiCard label={`${row.current_fy_label} forecast`} value={bn(row.current_fy_forecast_aud_m)} detail={<>vs {bn(row.current_fy_plan_aud_m)} plan · <span className={`delta ${tone(num(row.current_fy_forecast_aud_m) - num(row.current_fy_plan_aud_m), false, 'bn')}`}>{bn(num(row.current_fy_forecast_aud_m) - num(row.current_fy_plan_aud_m), true)}</span></>} />
           <KpiCard label="Schedule variance" value={`+${num(row.schedule_variance_months).toFixed(1)} mo`} detail="forecast-weighted average approved slip" />
           <KpiCard label="Unexplained, not yet attributed" value={money(unattributed)} detail={<>gross across {rows.filter((r) => Math.abs(num(r.unexplained_aud_m)) >= 1).length} projects{period === 'CURRENT_FY' ? ` · net ${money(row.current_fy_unexplained_aud_m, true)} in ${row.current_fy_label}` : ''} · <StatusBadge tone={unattributed > 50 ? 'risk' : 'good'}>{unattributed > 50 ? 'Needs attribution' : 'Attributed'}</StatusBadge></>} />
         </div>

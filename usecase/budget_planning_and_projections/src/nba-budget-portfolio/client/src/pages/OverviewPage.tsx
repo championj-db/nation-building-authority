@@ -4,8 +4,8 @@ import { sql } from '@databricks/appkit-ui/js';
 import { useQuery } from '../lib/query';
 import { ChevronRight } from 'lucide-react';
 import { TrendChart } from '../components/charts';
-import { Empty, KpiCard, ListSkeleton, LoadingCards, QueryError, StatusBadge, statusTone } from '../components/common';
-import { bn, date, num, pct, tone, yes } from '../lib/format';
+import { AsAt, Empty, KpiCard, ListSkeleton, LoadingCards, QueryError, StatusBadge, statusTone } from '../components/common';
+import { bn, num, pct, tone, yes } from '../lib/format';
 import { useAppState } from '../lib/state';
 import type { PageId } from '../App';
 
@@ -17,13 +17,13 @@ export const SECTORS = [
   ['Social', 'Social infrastructure'],
 ] as const;
 
-export function OverviewPage({ scenarios, onNavigate }: { scenarios: Array<{ id: string; name: string }>; onNavigate: (page: PageId) => void }) {
-  const { scenarioId, setScenarioId, dataVersion, setDrill } = useAppState();
+export function OverviewPage({ onNavigate }: { onNavigate: (page: PageId) => void }) {
+  const { scenarioId, setScenarioId, viewScenarioId, viewScenarioName, scenarioOptions, dataVersion, setDrill } = useAppState();
   const [sector, setSector] = useState('ALL');
   const [priceBasis, setPriceBasis] = useState<'nominal' | 'real'>('nominal');
   const v = sql.string(dataVersion);
-  const summary = useQuery('overview_summary', { scenario_id: sql.string(scenarioId), sector: sql.string(sector), data_version: v });
-  const series = useQuery('overview_timeseries', { scenario_id: sql.string(scenarioId), sector: sql.string(sector), price_basis: sql.string(priceBasis), data_version: v });
+  const summary = useQuery('overview_summary', { scenario_id: sql.string(viewScenarioId), sector: sql.string(sector), data_version: v });
+  const series = useQuery('overview_timeseries', { scenario_id: sql.string(viewScenarioId), sector: sql.string(sector), price_basis: sql.string(priceBasis), data_version: v });
   const exceptions = useQuery('priority_exceptions', { sector: sql.string(sector), data_version: v });
   const attention = useQuery('portfolio_attention', { sector: sql.string(sector), data_version: v });
   const row = summary.data?.[0];
@@ -43,7 +43,6 @@ export function OverviewPage({ scenarios, onNavigate }: { scenarios: Array<{ id:
     return `Forecast exceeds what the market can deliver in ${years}; ${String(peak.binding_category).toLowerCase()} binds`;
   }, [points, all, sector]);
 
-  const scenarioName = scenarios.find((s) => s.id === scenarioId)?.name ?? scenarioId;
   return (
     <section className="page active" aria-labelledby="overview-title">
       <div className="page-head">
@@ -53,8 +52,8 @@ export function OverviewPage({ scenarios, onNavigate }: { scenarios: Array<{ id:
           <p className="subtitle">Funding, delivery capacity and forecast confidence across the active portfolio.</p>
         </div>
         <div className="freshness">
-          <strong>{row ? `Forecast as at ${date(row.as_of_date)}` : 'Loading portfolio data'}</strong>
-          {row ? <>Actuals through {date(row.actuals_through)} · {row.plan_version} · {row.capacity_model_version}<br /><StatusBadge tone="warn">{row.figure_status} figures</StatusBadge> <span className="mono-small">{row.run_id}</span></> : 'Synthetic portfolio, capacity and actuals'}
+          {row ? <AsAt asOf={row.as_of_date} actualsThrough={row.actuals_through} /> : <><strong>Loading portfolio data</strong>Synthetic portfolio, capacity and actuals</>}
+          {row && <><br />{row.plan_version} · {row.capacity_model_version}<br /><StatusBadge tone="warn">{row.figure_status} figures</StatusBadge> <span className="mono-small">{row.run_id}</span></>}
         </div>
       </div>
       <div className="filters" aria-label="Portfolio filters">
@@ -64,7 +63,7 @@ export function OverviewPage({ scenarios, onNavigate }: { scenarios: Array<{ id:
         </select>
         <label className="sr-only" htmlFor="scenario-filter">Scenario</label>
         <select id="scenario-filter" className="select" value={scenarioId} onChange={(event) => setScenarioId(event.target.value)}>
-          {scenarios.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          {scenarioOptions.map((s) => <option key={s.id} value={s.id} disabled={!s.computed}>{s.name}</option>)}
         </select>
         <label className="sr-only" htmlFor="price-filter">Price basis</label>
         <select id="price-filter" className="select" value={priceBasis} onChange={(event) => setPriceBasis(event.target.value as 'nominal' | 'real')}>
@@ -80,7 +79,7 @@ export function OverviewPage({ scenarios, onNavigate }: { scenarios: Array<{ id:
           <KpiCard
             label={`${all ? 'Forecast' : `${sector} forecast`} · ${row.horizon_label}`}
             value={bn(priceBasis === 'real' ? row.approved_portfolio_real_aud_m : row.approved_portfolio_aud_m)}
-            detail={<><strong className={`delta ${tone(row.vs_endorsed_plan_aud_m)}`}>{bn(row.vs_endorsed_plan_aud_m, true)}</strong> vs {bn(row.endorsed_plan_aud_m)} endorsed{all && row.forecast_p10_aud_m !== null && <><br />P10–P90 {bn(row.forecast_p10_aud_m)}–{bn(row.forecast_p90_aud_m)}</>}</>}
+            detail={<><strong className={`delta ${tone(row.vs_endorsed_plan_aud_m, false, 'bn')}`}>{bn(row.vs_endorsed_plan_aud_m, true)}</strong> vs {bn(row.endorsed_plan_aud_m)} endorsed{all && row.forecast_p10_aud_m !== null && <><br />P10–P90 {bn(row.forecast_p10_aud_m)}–{bn(row.forecast_p90_aud_m)}</>}</>}
           />
           <KpiCard
             label={`Peak capacity gap · ${row.peak_capacity_gap_fy}`}
@@ -100,7 +99,7 @@ export function OverviewPage({ scenarios, onNavigate }: { scenarios: Array<{ id:
 
       <div className="grid two-one">
         <article className="card chart-card">
-          <div className="card-head"><div><h2>{headline}</h2><p>{scenarioName} · plan, forecast{all ? ', deliverable capacity and P10–P90 range' : ''} · {unit}</p></div></div>
+          <div className="card-head"><div><h2>{headline}</h2><p>{viewScenarioName} · plan, forecast{all ? ', deliverable capacity and P10–P90 range' : ''} · {unit}</p></div></div>
           {series.loading && points.length === 0 && <Skeleton className="chart-skeleton" />}
           {series.error && <QueryError message={`Expenditure series could not load: ${series.error}`} />}
           {!series.loading && !series.error && points.length === 0 && <Empty>No expenditure data matches these filters.</Empty>}
@@ -129,7 +128,7 @@ export function OverviewPage({ scenarios, onNavigate }: { scenarios: Array<{ id:
               <button className="exception clickable" key={String(item.exception_id)} onClick={() => setDrill({ kind: 'program', id: String(item.program_id), name: String(item.program_name) })}>
                 <div className="exception-top">
                   <strong>{item.program_name}</strong>
-                  <span className={`delta ${item.delta_unit === 'AUD m' ? tone(item.delta_value) : 'bad'}`}>{item.delta_unit === 'AUD m' ? bn(item.delta_value, true) : `+${num(item.delta_value).toFixed(0)} mo`}</span>
+                  <span className={`delta ${item.delta_unit === 'AUD m' ? tone(item.delta_value, false, 'bn') : 'bad'}`}>{item.delta_unit === 'AUD m' ? bn(item.delta_value, true) : `+${num(item.delta_value).toFixed(0)} mo`}</span>
                 </div>
                 <p><StatusBadge>{item.exception_type}</StatusBadge> {item.description}</p>
               </button>
@@ -156,7 +155,7 @@ export function OverviewPage({ scenarios, onNavigate }: { scenarios: Array<{ id:
                 <td><StatusBadge tone={statusTone(String(item.assurance_rating))}>{item.assurance_rating}</StatusBadge></td>
                 <td className="num">{bn(item.plan_aud_m)}</td>
                 <td className="num">{bn(item.forecast_aud_m)}</td>
-                <td className="num"><span className={`delta ${tone(item.variance_aud_m)}`}>{bn(item.variance_aud_m, true)}</span>{yes(item.outside_tolerance) && <small className="table-subtitle">outside tolerance</small>}</td>
+                <td className="num"><span className={`delta ${tone(item.variance_aud_m, false, 'bn')}`}>{bn(item.variance_aud_m, true)}</span>{yes(item.outside_tolerance) && <small className="table-subtitle">outside tolerance</small>}</td>
                 <td className="num">{num(item.max_slip_months) > 0 ? `+${num(item.max_slip_months)} mo` : '—'}</td>
                 <td>{item.capacity_driver}{num(item.capacity_gap_aud_m) > 0.5 && <small className="table-subtitle">{bn(item.capacity_gap_aud_m)} attributed gap</small>}</td>
                 <td className="num">{pct(item.confidence_pct)}</td>

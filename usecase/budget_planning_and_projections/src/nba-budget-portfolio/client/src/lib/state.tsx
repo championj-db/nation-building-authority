@@ -1,7 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { sql } from '@databricks/appkit-ui/js';
 import { getRun, TERMINAL, type RunStatus } from './api';
+import { useQuery } from './query';
 
 export type Role = 'Program office' | 'Portfolio office';
+
+export type ScenarioRow = Record<string, unknown> & { scenario_id: string; scenario_name: string; computed_version?: unknown };
+
+/** A scenario the user can pick. `computed` is false while a saved scenario's forecast run has not finished. */
+export type ScenarioOption = { id: string; name: string; computed: boolean };
 
 export type Drill =
   | { kind: 'program'; id: string; name: string }
@@ -21,8 +28,18 @@ type AppState = {
   refresh: (delayMs?: number) => void;
   role: Role;
   setRole: (role: Role) => void;
+  /** The scenario the user selected. Kept even while it has no results yet. */
   scenarioId: string;
   setScenarioId: (id: string) => void;
+  /** The scenario whose figures pages actually show: the selection when computed, otherwise the Working baseline. */
+  viewScenarioId: string;
+  viewScenarioName: string;
+  /** Name of the selected scenario when pages fall back to the Working baseline; null otherwise. */
+  pendingScenarioName: string | null;
+  scenarios: ScenarioRow[];
+  scenariosLoading: boolean;
+  scenariosError: string | null;
+  scenarioOptions: ScenarioOption[];
   drill: Drill;
   setDrill: (drill: Drill) => void;
   runs: TrackedRun[];
@@ -38,6 +55,24 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [dataVersion, setDataVersion] = useState(() => String(Date.now()));
   const [role, setRoleState] = useState<Role>(() => (localStorage.getItem('nba-role') as Role) || 'Portfolio office');
   const [scenarioId, setScenarioId] = useState('BASE');
+  const scenarioQuery = useQuery('scenario_summary', { data_version: sql.string(dataVersion) });
+  const scenarioData = scenarioQuery.data;
+  const scenarios = useMemo(() => (scenarioData ?? []) as unknown as ScenarioRow[], [scenarioData]);
+  const scenarioLabel = useCallback(
+    (id: string) => scenarios.find((s) => s.scenario_id === id)?.scenario_name ?? (id === 'BASE' ? 'Working baseline' : id),
+    [scenarios],
+  );
+  // Until the list has loaded we cannot tell computed from pending, so the selection is shown as-is.
+  const computedIds = useMemo(() => new Set(scenarios.filter((s) => s.computed_version !== null && s.computed_version !== undefined).map((s) => s.scenario_id)), [scenarios]);
+  const isViewable = (id: string) => id === 'BASE' || scenarioData === undefined || computedIds.has(id);
+  const viewScenarioId = isViewable(scenarioId) ? scenarioId : 'BASE';
+  const pendingScenarioName = viewScenarioId === scenarioId ? null : scenarioLabel(scenarioId);
+  const scenarioOptions = useMemo<ScenarioOption[]>(() => {
+    const options: ScenarioOption[] = scenarios.filter((s) => computedIds.has(s.scenario_id)).map((s) => ({ id: s.scenario_id, name: s.scenario_name, computed: true }));
+    if (!options.some((o) => o.id === 'BASE')) options.unshift({ id: 'BASE', name: 'Working baseline', computed: true });
+    if (viewScenarioId !== scenarioId) options.push({ id: scenarioId, name: `${scenarioLabel(scenarioId)} (not computed yet)`, computed: false });
+    return options;
+  }, [scenarios, computedIds, scenarioId, viewScenarioId, scenarioLabel]);
   const [drill, setDrill] = useState<Drill>(null);
   const [runs, setRuns] = useState<TrackedRun[]>(() => {
     try {
@@ -113,8 +148,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [activeKey]);
 
   const value = useMemo<AppState>(
-    () => ({ identity, dataVersion, refresh, role, setRole, scenarioId, setScenarioId, drill, setDrill, runs, trackRun, toasts, notify }),
-    [identity, dataVersion, refresh, role, setRole, scenarioId, drill, runs, trackRun, toasts, notify],
+    () => ({
+      identity, dataVersion, refresh, role, setRole, scenarioId, setScenarioId, viewScenarioId, viewScenarioName: scenarioLabel(viewScenarioId),
+      pendingScenarioName, scenarios, scenariosLoading: scenarioQuery.loading, scenariosError: scenarioQuery.error ?? null, scenarioOptions,
+      drill, setDrill, runs, trackRun, toasts, notify,
+    }),
+    [identity, dataVersion, refresh, role, setRole, scenarioId, setScenarioId, viewScenarioId, scenarioLabel, pendingScenarioName, scenarios, scenarioQuery.loading, scenarioQuery.error, scenarioOptions, drill, runs, trackRun, toasts, notify],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Alert, AlertDescription, Skeleton } from '@databricks/appkit-ui/react';
 import { X } from 'lucide-react';
+import { ageInWords, date } from '../lib/format';
 
 export type Tone = 'neutral' | 'risk' | 'good' | 'warn';
 
@@ -21,6 +22,27 @@ export function KpiCard({ label, value, detail, onClick }: { label: string; valu
   return onClick
     ? <button className="card kpi-card clickable" onClick={onClick}>{body}</button>
     : <article className="card kpi-card">{body}</article>;
+}
+
+/** The one as-at statement for a page: when the forecast run was struck, what the actuals run to, and how old that is. */
+export function AsAt({ asOf, actualsThrough }: { asOf: unknown; actualsThrough: unknown }) {
+  const age = ageInWords(asOf);
+  return (
+    <>
+      <strong>{asOf ? `As at ${date(asOf)}` : 'As at —'}</strong>
+      Actuals to {date(actualsThrough)}{age && <> · <span className="as-at-age">{age}</span></>}
+    </>
+  );
+}
+
+/** Shown on a page whose figures fell back to the Working baseline because the selected scenario has no results yet. */
+export function ScenarioFallbackNotice({ name, onOpenStudio }: { name: string; onOpenStudio: () => void }) {
+  return (
+    <div className="notice scenario-notice" role="status">
+      <p><strong>Showing Working baseline</strong> — {name} has not been computed. Figures here update when its forecast run completes.</p>
+      <button className="button small" onClick={onOpenStudio}>Open Scenario studio</button>
+    </div>
+  );
 }
 
 export function QueryError({ message }: { message: string }) {

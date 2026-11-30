@@ -53,10 +53,46 @@ export function monthLabel(value: unknown): string {
   return new Intl.DateTimeFormat('en-AU', { month: 'short', year: '2-digit' }).format(parsed);
 }
 
-export function tone(value: unknown, inverse = false): 'bad' | 'good' | '' {
+/**
+ * Direction colour for a variance. Neutral whenever the figure would display as zero at the precision
+ * it is shown in: `unit` 'bn' shows one decimal of $bn (zero below $50m), 'm' shows whole $m (zero below $0.5m).
+ */
+export function tone(value: unknown, inverse = false, unit: 'm' | 'bn' = 'm'): 'bad' | 'good' | '' {
   const n = num(value);
-  if (Math.abs(n) < 0.5) return '';
+  if (Math.abs(n) < (unit === 'bn' ? 50 : 0.5)) return '';
   return (n > 0) !== inverse ? 'bad' : 'good';
+}
+
+const DAY_MS = 86_400_000;
+
+/** Whole calendar days from today to a date (negative = in the past). Date-only values are read as local dates. */
+export function daysFromToday(value: unknown, today: Date = new Date()): number | null {
+  if (!value) return null;
+  const parsed = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((parsed.getTime() - start.getTime()) / DAY_MS);
+}
+
+function days(n: number): string {
+  return `${n} ${Math.abs(n) === 1 ? 'day' : 'days'}`;
+}
+
+/** Due-date state in words, relative to today: overdue, due today, due within two weeks. Null when not urgent. */
+export function dueStatus(value: unknown, today: Date = new Date()): { tone: 'bad' | 'warn'; text: string } | null {
+  const n = daysFromToday(value, today);
+  if (n === null) return null;
+  if (n < 0) return { tone: 'bad', text: `Overdue by ${days(n)}` };
+  if (n === 0) return { tone: 'warn', text: 'Due today' };
+  if (n <= 14) return { tone: 'warn', text: `Due in ${days(n)}` };
+  return null;
+}
+
+/** "38 days old" for a figure date that is more than a week behind today; null when it is current enough. */
+export function ageInWords(value: unknown, today: Date = new Date()): string | null {
+  const n = daysFromToday(value, today);
+  if (n === null || n >= -7) return null;
+  return `${days(-n)} old`;
 }
 
 export function initials(email?: string | null): string {
