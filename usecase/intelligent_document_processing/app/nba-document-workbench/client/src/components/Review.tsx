@@ -140,6 +140,7 @@ export function Review({
   const [note, setNote] = useState('');
   const [reclassifyTo, setReclassifyTo] = useState<string>('');
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [recorded, setRecorded] = useState<{ decision: DecisionRecord | null; corrections: CorrectionRecord[] } | null>(
     null
@@ -220,6 +221,11 @@ export function Review({
   // Pre-select the failed criteria when the officer opens the return form.
   useEffect(() => {
     if (mode === 'return' && !reasons.length) setReasons(returnable.map((c) => c.check_code));
+    // Draw the first held field that blocks a reason on the page, so its evidence stays in view beside the form.
+    if (mode === 'return') {
+      const blocking = supplierFails.flatMap((c) => behind(c.check_code));
+      if (blocking.length) setSelected(blocking[0]);
+    }
     // An open form leaves the sticky bar and is brought into view where it sits.
     if (mode !== 'idle')
       requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
@@ -263,11 +269,20 @@ export function Review({
   const acceptBlock = snap ? decisionProblem({ ...input, decision: 'accepted' }, snap) : 'Loading';
   const acceptNeedsNoteOnly = acceptBlock?.startsWith('A correctly rendered check failed');
   const formBlock = snap && mode !== 'idle' ? decisionProblem(input, snap) : null;
+  const FINAL_ACCEPT = `Final once recorded: the invoice is logged as correctly rendered and goes to approval.${
+    invoice?.clock_state === 'not_started'
+      ? ''
+      : invoice?.clock_state === 'overdue'
+        ? ' Its payment clock is past the pay-by date, so interest is accruing.'
+        : ' Its payment clock is already running.'
+  }`;
 
   async function submit() {
-    if (!snap) return;
+    // A ref, not the busy state: a second click in the same frame must not record a second decision.
+    if (!snap || inFlight.current) return;
     const problemNow = decisionProblem(input, snap);
     if (problemNow) return setProblem(problemNow);
+    inFlight.current = true;
     setBusy(true);
     setProblem(null);
     try {
@@ -288,6 +303,7 @@ export function Review({
     } catch (e) {
       setProblem(e instanceof Error ? e.message : 'Could not record the decision');
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -320,12 +336,16 @@ export function Review({
   const verdict = (() => {
     if (!invoice) return null;
     const heldN = held.length;
-    if (invoice.status === 'ready')
+    if (invoice.status === 'ready') {
+      const late = invoice.clock_state === 'overdue';
       return {
         icon: <CircleCheck aria-hidden="true" />,
-        title: 'Ready to accept',
-        text: 'Every correctly rendered check passed and every required field is confident and found on the page.',
+        title: late ? 'Ready to accept · interest accruing' : 'Ready to accept',
+        text: late
+          ? 'Every correctly rendered check passed and every required field is confident and found on the page. The payment clock is already past its pay-by date, so accepting sends it to approval now; interest keeps accruing until it is paid.'
+          : 'Every correctly rendered check passed and every required field is confident and found on the page.',
       };
+    }
     if (invoice.status === 'exception')
       return {
         icon: <CircleX aria-hidden="true" />,
@@ -982,10 +1002,10 @@ export function Review({
                       {problem ? (
                         <span className="form-error">{problem}</span>
                       ) : mode !== 'idle' ? (
-                        (formBlock ?? 'Ready to record.')
+                        (formBlock ??
+                        (mode === 'return' ? FINAL_RETURN : mode === 'accept' ? FINAL_ACCEPT : 'Ready to record.'))
                       ) : isInvoice ? (
-                        (acceptBlock ??
-                        'Every held field is resolved. Accepting confirms the invoice is correctly rendered.')
+                        (acceptBlock ?? FINAL_ACCEPT)
                       ) : (
                         'Not an invoice. Reclassify it if the type is wrong.'
                       )}
@@ -1040,7 +1060,7 @@ export function Review({
                       {isInvoice && (
                         <button
                           className="button primary"
-                          disabled={Boolean(acceptBlock) && !acceptNeedsNoteOnly}
+                          disabled={busy || (Boolean(acceptBlock) && !acceptNeedsNoteOnly)}
                           onClick={() => (acceptNeedsNoteOnly ? setMode('accept') : void submit())}
                         >
                           {acceptNeedsNoteOnly ? (
@@ -1063,6 +1083,10 @@ export function Review({
     </div>
   );
 }
+
+// The consequence line beside the decision buttons. Both decisions are final once recorded.
+const FINAL_RETURN =
+  'Final once recorded: the supplier receives this notice, and no payment clock runs until they send a correctly rendered invoice.';
 
 function CheckLine({ c, dependsOn = [] }: { c: CheckRow; dependsOn?: string[] }) {
   const icon =

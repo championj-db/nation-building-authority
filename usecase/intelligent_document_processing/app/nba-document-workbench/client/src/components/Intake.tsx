@@ -114,7 +114,7 @@ export function Intake({
           <h1>Intake</h1>
           <p className="page-intro">
             Everything in the inbox that is not an invoice: statements to reconcile, supplier letters and quotes that
-            were sent to the wrong place. Classified by ai_classify; what they ask for comes from ai_extract.
+            were sent to the wrong place. Sorted automatically; what each one asks for is read from the page.
           </p>
         </div>
       </div>
